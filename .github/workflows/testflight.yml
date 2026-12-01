@@ -16,13 +16,17 @@ concurrency:
 
 jobs:
   testflight:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
       - name: Installa XcodeGen
         run: brew install xcodegen
+
+      # Apple accetta su App Store Connect solo app compilate con l'SDK di iOS 26 (Xcode 26 o più recente).
+      - name: Versione di Xcode
+        run: xcodebuild -version
 
       - name: Firma e carica su TestFlight
         env:
