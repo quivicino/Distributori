@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Qui-Distributori</title>
   <meta name="description" content="Distributori di carburante vicino a te con i prezzi aggiornati del MIMIT">
-  <meta name="theme-color" content="#1b4f9c">
+  <meta name="theme-color" content="#000000">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="favicon-64.png" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -13,7 +13,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=20">
+  <link rel="stylesheet" href="style.css?v=21">
+  <link rel="stylesheet" href="qui-tema.css?v=1">
 </head>
 <body>
   <div class="app">
@@ -115,14 +116,14 @@
       </form>
 
       <div class="fab-azioni">
-        <button class="pill-azione verde" id="btn-economico" type="button" title="Prezzo più basso in zona" aria-label="Mostra il distributore con il prezzo più basso in zona">Prezzo più basso</button>
+        <button class="pill-azione accento" id="btn-economico" type="button" title="Prezzo più basso in zona" aria-label="Mostra il distributore con il prezzo più basso in zona">Prezzo più basso</button>
         <button class="pill-azione blu" id="btn-vicino" type="button" title="Il più vicino" aria-label="Mostra il distributore più vicino">Distributore più vicino</button>
       </div>
     </main>
 
     <section class="pannello" id="pannello" aria-label="Distributori vicini" hidden>
       <header class="pannello-testa">
-        <h2 class="titolo-logo"><img class="logo-chiaro-sfondo" src="logo-qui-distributori-scuro.png" alt="Qui Distributori" width="238" height="30"><img class="logo-scuro-sfondo" src="logo-qui-distributori-chiaro.png" alt="" width="238" height="30"></h2>
+        <h2 class="titolo-logo"><img class="logo-chiaro-sfondo" src="logo-qui-distributori-scuro.png" alt="Qui Distributori" width="242" height="30"><img class="logo-scuro-sfondo" src="logo-qui-distributori-chiaro.png" alt="" width="242" height="30"></h2>
         <a class="condividi" id="btn-condividi" href="https://wa.me/" target="_blank" rel="noopener" aria-label="Condividi l'app con un amico su WhatsApp">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M8.6 8.4c.2-.5.5-.5.8-.5h.5c.2 0 .4 0 .5.4l.7 1.6c.1.2 0 .4-.1.6l-.5.6c-.1.1-.2.3 0 .5.6 1 1.4 1.8 2.4 2.4.2.1.4.1.5 0l.6-.7c.2-.2.4-.2.6-.1l1.6.7c.3.1.4.3.4.5v.5c0 .3-.1.7-.6.9-.5.3-1.4.5-2.6.1a9 9 0 0 1-4.6-4.3c-.6-1.2-.4-2.2-.2-2.7Z" fill="currentColor"/></svg>
           <span class="condividi-testo">Condividi</span>
@@ -262,7 +263,7 @@
             <li><span class="g-segno"><span class="g-fab nero"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="4.5" cy="6" r="1.6" fill="currentColor"/><circle cx="4.5" cy="12" r="1.6" fill="currentColor"/><circle cx="4.5" cy="18" r="1.6" fill="currentColor"/></svg></span></span><div><b>Elenco</b>: apre la pagina con tutti i distributori vicini e le impostazioni.</div></li>
             <li><span class="g-segno"><span class="g-fab"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></span><div><b>Aggiorna</b>: riscarica subito i prezzi.</div></li>
             <li><span class="g-segno"><span class="btn-help g-help">HELP</span></span><div><b>HELP</b> (in alto nella pagina Elenco, accanto alla X): apre questa pagina.</div></li>
-            <li><span class="g-segno"><span class="g-pill verde">Prezzo più basso</span></span><div><b>Prezzo più basso</b>: porta la mappa sul distributore più economico entro il raggio e ne apre il riquadro.</div></li>
+            <li><span class="g-segno"><span class="g-pill accento">Prezzo più basso</span></span><div><b>Prezzo più basso</b>: porta la mappa sul distributore più economico entro il raggio e ne apre il riquadro.</div></li>
             <li><span class="g-segno"><span class="g-pill blu">Distributore più vicino</span></span><div><b>Distributore più vicino</b>: porta la mappa sul distributore più vicino che ha il prezzo del carburante scelto.</div></li>
           </ul>
           <p>Per ingrandire o rimpicciolire la mappa usa due dita.</p>
