@@ -18,7 +18,7 @@ jobs:
       run:
         working-directory: ios
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Apple accetta su App Store Connect solo app compilate con l'SDK di iOS 26 (Xcode 26 o più recente).
       # Il Mac macos-15 di GitHub ha più versioni di Xcode: scegliamo la 26 più recente.
