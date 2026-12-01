@@ -565,3 +565,28 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .pill-azione.blu { background: rgba(13, 12, 242, .72); }
 .pill-azione:disabled.verde { background: rgba(21, 128, 90, .45); }
 .pill-azione:disabled.blu { background: rgba(13, 12, 242, .45); }
+
+/* ---- v21: tema comune Qui (qui-tema.css, caricato dopo questo file) con le scelte del Simulatore grafica Qui (30/11/2026) ---- */
+:root {
+  --accento: #1ebe3c;                    /* pulsante colorato in basso (Prezzo più basso) */
+  --qui-blu: #002aff;                    /* icone e scritte */
+  --qui-campo: rgba(255,255,255,0.35);   /* sfondo dei tasti nella barra, di giorno (bianco al 35%) */
+}
+@media (prefers-color-scheme: dark) {
+  :root { --qui-campo: rgba(0,0,0,0.35); }   /* di notte: nero al 35% */
+}
+/* barra in alto: nero → blu → rosso */
+body .topbar { background: linear-gradient(90deg, #000000 0%, #000080 18%, #0000ff 37%, #800080 62%, #d90026 87%, #ff0000 100%); }
+/* pulsanti in basso: sfondo al 70%, senza bordino */
+.fab-azioni .pill-azione.blu { background: rgba(13, 12, 242, 0.7); }
+.fab-azioni .pill-azione.accento { background: color-mix(in srgb, var(--accento) 70%, transparent); }
+.fab-azioni .pill-azione { box-shadow: var(--ombra); }
+/* tasti nella barra senza bordino */
+.topbar .barra-btn, .topbar .cat-btn, .topbar .raggio select, .topbar .carb select { box-shadow: none; }
+/* tasti circolari sulla mappa (posizione, aggiorna): bianchi col disegno blu, di giorno e di notte */
+.fab-col .fab:not(.fab-nero) { background: #ffffff; color: #0000ff; }
+/* barre di Android sempre nere: copre di nero le zone dell'ora e dei tasti quando il telefono le rende trasparenti */
+html { background: #000; }
+body::before, body::after { content: ""; position: fixed; left: 0; right: 0; z-index: 5000; background: #000; pointer-events: none; }
+body::before { top: 0; height: env(safe-area-inset-top, 0px); }
+body::after { bottom: 0; height: env(safe-area-inset-bottom, 0px); }
