@@ -80,13 +80,13 @@ final class InterfacciaCarPlay: NSObject, CPPointOfInterestTemplateDelegate {
         let pos = Posizione.condivisa
         if pos.negata {
             mostraMessaggio("Posizione non disponibile",
-                            "Sull'iPhone: Impostazioni › Qui-Distributori › Posizione › Mentre usi l'app.")
+                            "Sull'iPhone: Impostazioni › Qui Car › Posizione › Mentre usi l'app.")
             avvisaPosizione()
             return
         }
         guard seguiPosizione, let qui = pos.ultima else {
             if pos.ultima == nil && !pos.autorizzata {
-                mostraMessaggio("Apri Qui-Distributori sull'iPhone", "e consenti l'accesso alla posizione.")
+                mostraMessaggio("Apri Qui Car sull'iPhone", "e consenti l'accesso alla posizione.")
             }
             return
         }

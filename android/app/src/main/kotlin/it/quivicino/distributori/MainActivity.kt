@@ -35,6 +35,8 @@ class MainActivity : Activity() {
         // Testo al 100%, come nel browser: senza questo la WebView ingrandisce tutto
         // seguendo la dimensione dei caratteri scelta nelle impostazioni del telefono.
         web.settings.textZoom = 100
+        // "QuiCar/" nello user agent: la web app capisce di essere dentro l'app e non propone di installarla.
+        web.settings.userAgentString = web.settings.userAgentString + " QuiCar/1.0"
         // Lettura vocale: la WebView non ha speechSynthesis, la diamo noi con la voce del telefono.
         voce = LetturaVocale(this)
         web.addJavascriptInterface(voce, LetturaVocale.NOME)
