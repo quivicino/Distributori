@@ -24,6 +24,8 @@ final class WebAppViewController: UIViewController, WKNavigationDelegate, WKUIDe
     override func loadView() {
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
+        // "QuiCar/" nello user agent: la web app capisce di essere dentro l'app e non propone di installarla.
+        config.applicationNameForUserAgent = "Mobile/15E148 QuiCar/1.0"
         webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = self
         webView.uiDelegate = self
@@ -72,7 +74,7 @@ final class WebAppViewController: UIViewController, WKNavigationDelegate, WKUIDe
         let html = """
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <body style="font-family:-apple-system;text-align:center;padding:30vh 24px;color:#555">
-        <h2>Nessuna connessione</h2><p>Qui-Distributori ha bisogno di internet per scaricare i prezzi.</p>
+        <h2>Nessuna connessione</h2><p>Qui Car ha bisogno di internet per scaricare i prezzi.</p>
         <p><a href="\(Self.indirizzo.absoluteString)">Riprova</a></p></body>
         """
         webView.loadHTMLString(html, baseURL: nil)
