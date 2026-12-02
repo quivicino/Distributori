@@ -28,6 +28,18 @@ enum CarburanteComando: String, AppEnum {
     }
 }
 
+/// Quale navigatore aprire dopo il "sì".
+enum NavigatoreComando: String, AppEnum {
+    case automatico, googleMaps, mappe
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Navigatore"
+    static var caseDisplayRepresentations: [NavigatoreComando: DisplayRepresentation] = [
+        .automatico: "Google Maps se c'è, altrimenti Mappe",
+        .googleMaps: "Google Maps",
+        .mappe: "Mappe di Apple"
+    ]
+}
+
 struct DistributorePiuEconomico: AppIntent {
     static var title: LocalizedStringResource = "Distributore più economico"
     static var description = IntentDescription("Trova il distributore più economico vicino a te, ti dice prezzo e distanza e ti chiede se portarti lì.")
@@ -40,12 +52,15 @@ struct DistributorePiuEconomico: AppIntent {
     @Parameter(title: "Leggi ad alta voce", default: true)
     var leggi: Bool
 
+    @Parameter(title: "Navigatore", default: .automatico)
+    var navigatore: NavigatoreComando
+
     init() {}
 
     init(leggi: Bool) { self.leggi = leggi }
 
     func perform() async throws -> some IntentResult & ProvidesDialog & ReturnsValue<String> & OpensIntent {
-        try await RicercaComando.trovaEPorta(carburante: carburante?.carburante, piuVicino: false, leggi: leggi) { dialogo in
+        try await RicercaComando.trovaEPorta(carburante: carburante?.carburante, piuVicino: false, leggi: leggi, navigatore: navigatore) { dialogo in
             try await requestConfirmation(result: .result(dialog: dialogo), confirmationActionName: .go)
         }
     }
@@ -63,12 +78,15 @@ struct DistributorePiuVicino: AppIntent {
     @Parameter(title: "Leggi ad alta voce", default: true)
     var leggi: Bool
 
+    @Parameter(title: "Navigatore", default: .automatico)
+    var navigatore: NavigatoreComando
+
     init() {}
 
     init(leggi: Bool) { self.leggi = leggi }
 
     func perform() async throws -> some IntentResult & ProvidesDialog & ReturnsValue<String> & OpensIntent {
-        try await RicercaComando.trovaEPorta(carburante: carburante?.carburante, piuVicino: true, leggi: leggi) { dialogo in
+        try await RicercaComando.trovaEPorta(carburante: carburante?.carburante, piuVicino: true, leggi: leggi, navigatore: navigatore) { dialogo in
             try await requestConfirmation(result: .result(dialog: dialogo), confirmationActionName: .go)
         }
     }
@@ -88,15 +106,20 @@ struct NavigaAlDistributore: AppIntent {
 
     init() {}
 
-    init(latitudine: Double, longitudine: Double) {
+    @Parameter(title: "Navigatore", default: .automatico)
+    var navigatore: NavigatoreComando
+
+    init(latitudine: Double, longitudine: Double, navigatore: NavigatoreComando) {
         self.latitudine = latitudine
         self.longitudine = longitudine
+        self.navigatore = navigatore
     }
 
     @MainActor
     func perform() async throws -> some IntentResult {
         let coordinate = "\(latitudine),\(longitudine)"
-        if UIApplication.shared.canOpenURL(URL(string: "comgooglemaps://")!) {
+        let haGoogle = UIApplication.shared.canOpenURL(URL(string: "comgooglemaps://")!)
+        if navigatore != .mappe && haGoogle {
             // Link di Google Maps con dir_action=navigate: parte subito la navigazione dalla
             // posizione attuale, senza dover toccare "Avvia". Lo schema comgooglemaps:// apre
             // solo l'anteprima del percorso, quindi resta come riserva.
@@ -149,7 +172,7 @@ enum RicercaComando {
     /// Trova il distributore, chiede "Ti porto lì?" con `chiedi` e, se la risposta è sì,
     /// passa a NavigaAlDistributore. Se la risposta è no, `chiedi` lancia un errore e Siri si ferma.
     static func trovaEPorta(
-        carburante: Carburante?, piuVicino: Bool, leggi: Bool,
+        carburante: Carburante?, piuVicino: Bool, leggi: Bool, navigatore: NavigatoreComando,
         chiedi: (IntentDialog) async throws -> Void
     ) async throws -> some IntentResult & ProvidesDialog & ReturnsValue<String> & OpensIntent {
         let (d, frase) = try await cerca(carburante: carburante, piuVicino: piuVicino)
@@ -162,7 +185,7 @@ enum RicercaComando {
             throw error
         }
         await VoceComandi.condivisa.ferma()
-        let nav = NavigaAlDistributore(latitudine: d.impianto.lat, longitudine: d.impianto.lon)
+        let nav = NavigaAlDistributore(latitudine: d.impianto.lat, longitudine: d.impianto.lon, navigatore: navigatore)
         return .result(value: frase, opensIntent: nav, dialog: IntentDialog(stringLiteral: "Ti porto da \(Logica.titolo(d.impianto))."))
     }
 
