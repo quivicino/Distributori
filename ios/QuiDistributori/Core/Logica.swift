@@ -89,6 +89,29 @@ enum Logica {
         }
     }
 
+    // MARK: Comandi Rapidi e Siri
+
+    /// Il più economico tra quelli con prezzo; a parità di prezzo il più vicino.
+    static func piuEconomico(_ lista: [Distributore]) -> Distributore? {
+        ordinaPerPrezzo(lista).first { $0.prezzo != nil }
+    }
+
+    /// Il più vicino tra quelli che hanno il prezzo del carburante scelto.
+    static func piuVicino(_ lista: [Distributore]) -> Distributore? {
+        lista.filter { $0.prezzo != nil }.min { $0.distanza < $1.distanza }
+    }
+
+    /// Frase letta da Siri, per esempio
+    /// "Il più economico è Eni, Via Roma 1, Torino (TO): benzina self 1,789 euro al litro, a 2,3 km."
+    static func fraseComando(_ d: Distributore, preferenze: Preferenze, piuVicino: Bool) -> String {
+        let chi = piuVicino ? "Il più vicino" : "Il più economico"
+        let unita = preferenze.carburante.unita == "kg" ? "al chilo" : "al litro"
+        var frase = "\(chi) è \(titolo(d.impianto)), \(indirizzo(d.impianto)): \(preferenze.descrizione.lowercased()) "
+        frase += "\(formattaPrezzo(d.prezzo)) euro \(unita), a \(formattaDistanza(d.distanza))."
+        if let g = giorniDa(d.dataPrezzo), g >= 3 { frase += " Il prezzo è di \(g) giorni fa." }
+        return frase
+    }
+
     /// Prima i distributori con prezzo, dal più economico; a parità di prezzo il più vicino.
     static func ordinaPerPrezzo(_ lista: [Distributore]) -> [Distributore] {
         lista.sorted { a, b in

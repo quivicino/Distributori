@@ -78,4 +78,17 @@ final class LogicaTests: XCTestCase {
         XCTAssertEqual(Logica.quando("2026-11-01T08:00", oggi: oggi), "5 giorni fa (1/11)")
         XCTAssertEqual(Logica.quando(nil, oggi: oggi), "data non indicata")
     }
+
+    func testComandi() throws {
+        let t = try JSONDecoder().decode(Tessera.self, from: tessera)
+        let lista = Logica.prepara(t.d, lat: 45.07, lon: 7.66, raggio: 10_000, carburante: .benzina, modo: .selfService)
+        XCTAssertEqual(Logica.piuEconomico(lista)?.id, "A12")
+        XCTAssertEqual(Logica.piuVicino(lista)?.id, "A12")
+        let servito = Logica.prepara(t.d, lat: 45.07, lon: 7.66, raggio: 10_000, carburante: .benzina, modo: .servito)
+        XCTAssertEqual(Logica.piuVicino(servito)?.id, "1001", "conta solo chi ha il prezzo")
+        let pref = Preferenze(carburante: .benzina, modo: .selfService, raggioMetri: 10_000)
+        let frase = Logica.fraseComando(try XCTUnwrap(Logica.piuEconomico(lista)), preferenze: pref, piuVicino: false)
+        XCTAssertTrue(frase.hasPrefix("Il più economico è Distributore della Stazione, Corso Francia 10, Torino (TO): benzina self 1,749 euro al litro, a "), frase)
+        XCTAssertNil(Logica.piuVicino([]))
+    }
 }
