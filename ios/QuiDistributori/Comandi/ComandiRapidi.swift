@@ -1,5 +1,7 @@
 import AppIntents
+import AVFoundation
 import CoreLocation
+import MapKit
 import UIKit
 
 // Azioni per Comandi Rapidi e Siri: "Distributore più economico" e "Distributore più vicino".
@@ -26,6 +28,18 @@ enum CarburanteComando: String, AppEnum {
     }
 }
 
+/// Quale navigatore aprire dopo il "sì".
+enum NavigatoreComando: String, AppEnum {
+    case automatico, googleMaps, mappe
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Navigatore"
+    static var caseDisplayRepresentations: [NavigatoreComando: DisplayRepresentation] = [
+        .automatico: "Google Maps se c'è, altrimenti Mappe",
+        .googleMaps: "Google Maps",
+        .mappe: "Mappe di Apple"
+    ]
+}
+
 struct DistributorePiuEconomico: AppIntent {
     static var title: LocalizedStringResource = "Distributore più economico"
     static var description = IntentDescription("Trova il distributore più economico vicino a te, ti dice prezzo e distanza e ti chiede se portarti lì.")
@@ -33,8 +47,20 @@ struct DistributorePiuEconomico: AppIntent {
     @Parameter(title: "Carburante")
     var carburante: CarburanteComando?
 
+    /// Siri legge da sola le risposte solo quando la chiami con la voce: lanciato da Comandi Rapidi
+    /// o da un tocco, il comando resta muto. Con questa opzione l'app legge lei frase e domanda.
+    @Parameter(title: "Leggi ad alta voce", default: true)
+    var leggi: Bool
+
+    @Parameter(title: "Navigatore", default: .automatico)
+    var navigatore: NavigatoreComando
+
+    init() {}
+
+    init(leggi: Bool) { self.leggi = leggi }
+
     func perform() async throws -> some IntentResult & ProvidesDialog & ReturnsValue<String> & OpensIntent {
-        try await RicercaComando.trovaEPorta(carburante: carburante?.carburante, piuVicino: false) { dialogo in
+        try await RicercaComando.trovaEPorta(carburante: carburante?.carburante, piuVicino: false, leggi: leggi, navigatore: navigatore) { dialogo in
             try await requestConfirmation(result: .result(dialog: dialogo), confirmationActionName: .go)
         }
     }
@@ -47,8 +73,20 @@ struct DistributorePiuVicino: AppIntent {
     @Parameter(title: "Carburante")
     var carburante: CarburanteComando?
 
+    /// Siri legge da sola le risposte solo quando la chiami con la voce: lanciato da Comandi Rapidi
+    /// o da un tocco, il comando resta muto. Con questa opzione l'app legge lei frase e domanda.
+    @Parameter(title: "Leggi ad alta voce", default: true)
+    var leggi: Bool
+
+    @Parameter(title: "Navigatore", default: .automatico)
+    var navigatore: NavigatoreComando
+
+    init() {}
+
+    init(leggi: Bool) { self.leggi = leggi }
+
     func perform() async throws -> some IntentResult & ProvidesDialog & ReturnsValue<String> & OpensIntent {
-        try await RicercaComando.trovaEPorta(carburante: carburante?.carburante, piuVicino: true) { dialogo in
+        try await RicercaComando.trovaEPorta(carburante: carburante?.carburante, piuVicino: true, leggi: leggi, navigatore: navigatore) { dialogo in
             try await requestConfirmation(result: .result(dialog: dialogo), confirmationActionName: .go)
         }
     }
@@ -68,18 +106,32 @@ struct NavigaAlDistributore: AppIntent {
 
     init() {}
 
-    init(latitudine: Double, longitudine: Double) {
+    @Parameter(title: "Navigatore", default: .automatico)
+    var navigatore: NavigatoreComando
+
+    init(latitudine: Double, longitudine: Double, navigatore: NavigatoreComando) {
         self.latitudine = latitudine
         self.longitudine = longitudine
+        self.navigatore = navigatore
     }
 
     @MainActor
     func perform() async throws -> some IntentResult {
         let coordinate = "\(latitudine),\(longitudine)"
-        let google = URL(string: "comgooglemaps://?daddr=\(coordinate)&directionsmode=driving")!
-        let mappe = URL(string: "maps://?daddr=\(coordinate)&dirflg=d")!
-        let url = UIApplication.shared.canOpenURL(google) ? google : mappe
-        await UIApplication.shared.open(url)
+        let haGoogle = UIApplication.shared.canOpenURL(URL(string: "comgooglemaps://")!)
+        if navigatore != .mappe && haGoogle {
+            // Link di Google Maps con dir_action=navigate: parte subito la navigazione dalla
+            // posizione attuale, senza dover toccare "Avvia". Lo schema comgooglemaps:// apre
+            // solo l'anteprima del percorso, quindi resta come riserva.
+            let naviga = URL(string: "https://www.google.com/maps/dir/?api=1&destination=\(coordinate)&travelmode=driving&dir_action=navigate")!
+            if await UIApplication.shared.open(naviga, options: [.universalLinksOnly: true]) { return .result() }
+            await UIApplication.shared.open(URL(string: "comgooglemaps://?daddr=\(coordinate)&directionsmode=driving")!)
+            return .result()
+        }
+        // Senza Google Maps: Mappe di Apple con il percorso in auto.
+        let arrivo = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: latitudine, longitude: longitudine)))
+        arrivo.name = "Distributore"
+        arrivo.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDriving])
         return .result()
     }
 }
@@ -88,7 +140,7 @@ struct NavigaAlDistributore: AppIntent {
 struct ComandiQuiCar: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
-            intent: DistributorePiuEconomico(),
+            intent: DistributorePiuEconomico(leggi: false),
             phrases: [
                 "Distributore economico con \(.applicationName)",
                 "Distributore più economico con \(.applicationName)",
@@ -99,7 +151,7 @@ struct ComandiQuiCar: AppShortcutsProvider {
             ]
         )
         AppShortcut(
-            intent: DistributorePiuVicino(),
+            intent: DistributorePiuVicino(leggi: false),
             phrases: [
                 "Distributore vicino con \(.applicationName)",
                 "Distributore più vicino con \(.applicationName)",
@@ -120,12 +172,20 @@ enum RicercaComando {
     /// Trova il distributore, chiede "Ti porto lì?" con `chiedi` e, se la risposta è sì,
     /// passa a NavigaAlDistributore. Se la risposta è no, `chiedi` lancia un errore e Siri si ferma.
     static func trovaEPorta(
-        carburante: Carburante?, piuVicino: Bool,
+        carburante: Carburante?, piuVicino: Bool, leggi: Bool, navigatore: NavigatoreComando,
         chiedi: (IntentDialog) async throws -> Void
     ) async throws -> some IntentResult & ProvidesDialog & ReturnsValue<String> & OpensIntent {
         let (d, frase) = try await cerca(carburante: carburante, piuVicino: piuVicino)
-        try await chiedi(IntentDialog(stringLiteral: frase + " Ti porto lì?"))
-        let nav = NavigaAlDistributore(latitudine: d.impianto.lat, longitudine: d.impianto.lon)
+        let domanda = frase + " Ti porto lì?"
+        if leggi { await VoceComandi.condivisa.leggi(domanda) }
+        do {
+            try await chiedi(IntentDialog(stringLiteral: domanda))
+        } catch {
+            await VoceComandi.condivisa.ferma()
+            throw error
+        }
+        await VoceComandi.condivisa.ferma()
+        let nav = NavigaAlDistributore(latitudine: d.impianto.lat, longitudine: d.impianto.lon, navigatore: navigatore)
         return .result(value: frase, opensIntent: nav, dialog: IntentDialog(stringLiteral: "Ti porto da \(Logica.titolo(d.impianto))."))
     }
 
@@ -203,5 +263,46 @@ final class PosizioneUnaVolta: NSObject, CLLocationManagerDelegate {
 
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         Task { @MainActor in self.finisci(.failure(ErroreComando(messaggio: "Il GPS non risponde. Riprova tra poco."))) }
+    }
+}
+
+/// Legge ad alta voce le risposte dei comandi con la voce italiana migliore installata.
+@MainActor
+final class VoceComandi: NSObject, AVSpeechSynthesizerDelegate {
+    static let condivisa = VoceComandi()
+    private let sintesi = AVSpeechSynthesizer()
+
+    override init() {
+        super.init()
+        sintesi.delegate = self
+    }
+
+    func leggi(_ testo: String) {
+        let sessione = AVAudioSession.sharedInstance()
+        try? sessione.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers, .interruptSpokenAudioAndMixWithOthers])
+        try? sessione.setActive(true)
+        let frase = AVSpeechUtterance(string: testo)
+        frase.voice = Self.voceItaliana()
+        sintesi.stopSpeaking(at: .immediate)
+        sintesi.speak(frase)
+    }
+
+    /// Interrompe la lettura (per esempio se hai già toccato Vai) e ridà l'audio alle altre app.
+    func ferma() {
+        if sintesi.isSpeaking { sintesi.stopSpeaking(at: .immediate) }
+        rilasciaAudio()
+    }
+
+    private func rilasciaAudio() {
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        Task { @MainActor in self.rilasciaAudio() }
+    }
+
+    private static func voceItaliana() -> AVSpeechSynthesisVoice? {
+        let voci = AVSpeechSynthesisVoice.speechVoices().filter { $0.language == "it-IT" }
+        return voci.max { $0.quality.rawValue < $1.quality.rawValue } ?? AVSpeechSynthesisVoice(language: "it-IT")
     }
 }
