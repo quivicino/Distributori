@@ -1,6 +1,7 @@
 import AppIntents
 import AVFoundation
 import CoreLocation
+import MapKit
 import UIKit
 
 // Azioni per Comandi Rapidi e Siri: "Distributore più economico" e "Distributore più vicino".
@@ -95,10 +96,19 @@ struct NavigaAlDistributore: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult {
         let coordinate = "\(latitudine),\(longitudine)"
-        let google = URL(string: "comgooglemaps://?daddr=\(coordinate)&directionsmode=driving")!
-        let mappe = URL(string: "maps://?daddr=\(coordinate)&dirflg=d")!
-        let url = UIApplication.shared.canOpenURL(google) ? google : mappe
-        await UIApplication.shared.open(url)
+        if UIApplication.shared.canOpenURL(URL(string: "comgooglemaps://")!) {
+            // Link di Google Maps con dir_action=navigate: parte subito la navigazione dalla
+            // posizione attuale, senza dover toccare "Avvia". Lo schema comgooglemaps:// apre
+            // solo l'anteprima del percorso, quindi resta come riserva.
+            let naviga = URL(string: "https://www.google.com/maps/dir/?api=1&destination=\(coordinate)&travelmode=driving&dir_action=navigate")!
+            if await UIApplication.shared.open(naviga, options: [.universalLinksOnly: true]) { return .result() }
+            await UIApplication.shared.open(URL(string: "comgooglemaps://?daddr=\(coordinate)&directionsmode=driving")!)
+            return .result()
+        }
+        // Senza Google Maps: Mappe di Apple con il percorso in auto.
+        let arrivo = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: latitudine, longitude: longitudine)))
+        arrivo.name = "Distributore"
+        arrivo.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDriving])
         return .result()
     }
 }
