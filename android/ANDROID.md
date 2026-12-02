@@ -25,7 +25,11 @@ la logica. Non serve un Mac né Android Studio.
 
 Serve un telefono Android.
 
-1. Apri l'ultima esecuzione verde di *App Android (Android Auto)* in
+Il modo più semplice: dal telefono apri
+https://github.com/quivicino/Distributori/releases/download/qui-car-android/QuiCar.apk
+(è sempre l'ultima versione di main; non serve un account GitHub) e passa al punto 3.
+
+1. Oppure apri l'ultima esecuzione verde di *App Android (Android Auto)* in
    https://github.com/quivicino/Distributori/actions/workflows/android.yml
 2. In fondo, alla voce **Artifacts**, scarica `qui-distributori-prova-apk`. È uno zip con dentro `app-debug.apk`.
 3. Copia l'APK sul telefono e aprilo. Android chiede di consentire l'installazione da questa fonte.

@@ -2,7 +2,9 @@ name: App Android (Android Auto)
 
 # Compila l'app Android ed esegue i test della logica su un computer Linux di GitHub.
 # Il file APK di prova (firmato con una chiave di debug) si scarica dalla pagina dell'esecuzione,
-# alla voce "Artifacts". Istruzioni in android/ANDROID.md.
+# alla voce "Artifacts". Da main viene anche pubblicato con un link fisso, senza bisogno di GitHub:
+# https://github.com/quivicino/Distributori/releases/download/qui-car-android/QuiCar.apk
+# Istruzioni in android/ANDROID.md.
 on:
   pull_request:
     paths: ["android/**", ".github/workflows/android.yml"]
@@ -15,6 +17,8 @@ jobs:
   compila:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: write
     defaults:
       run:
         working-directory: android
@@ -38,3 +42,19 @@ jobs:
           name: qui-distributori-prova-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
+
+      # Link fisso da mandare a chi prova l'app: si apre dal telefono, senza account GitHub.
+      - name: Pubblica l'APK di prova con un link fisso
+        if: github.event_name != 'pull_request'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk QuiCar.apk
+          if ! gh release view qui-car-android >/dev/null 2>&1; then
+            gh release create qui-car-android --prerelease --target "$GITHUB_SHA" \
+              --title "Qui Car per Android (versione di prova)" \
+              --notes "Versione di prova di Qui Car per Android e Android Auto. Scarica QuiCar.apk dal telefono e aprilo. Istruzioni: android/ANDROID.md"
+          fi
+          gh release upload qui-car-android QuiCar.apk --clobber
+          echo "Link: https://github.com/$GITHUB_REPOSITORY/releases/download/qui-car-android/QuiCar.apk"
