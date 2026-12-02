@@ -1,9 +1,11 @@
 import AppIntents
 import CoreLocation
+import UIKit
 
 // Azioni per Comandi Rapidi e Siri: "Distributore più economico" e "Distributore più vicino".
 // Usano la posizione attuale, le scelte dell'app (carburante, self/servito, raggio) e gli
-// stessi prezzi della web app, e rispondono con una frase che Siri legge ad alta voce.
+// stessi prezzi della web app. Siri legge nome, indirizzo, prezzo e distanza, chiede
+// "Ti porto lì?" e, se rispondi sì, apre il navigatore (Google Maps se c'è, altrimenti Mappe).
 
 /// Carburante scelto nel comando; se manca si usa quello impostato nell'app.
 enum CarburanteComando: String, AppEnum {
@@ -26,27 +28,59 @@ enum CarburanteComando: String, AppEnum {
 
 struct DistributorePiuEconomico: AppIntent {
     static var title: LocalizedStringResource = "Distributore più economico"
-    static var description = IntentDescription("Trova il distributore più economico vicino a te, con prezzo e distanza.")
+    static var description = IntentDescription("Trova il distributore più economico vicino a te, ti dice prezzo e distanza e ti chiede se portarti lì.")
 
     @Parameter(title: "Carburante")
     var carburante: CarburanteComando?
 
-    func perform() async throws -> some IntentResult & ProvidesDialog & ReturnsValue<String> {
-        let frase = try await RicercaComando.esegui(carburante: carburante?.carburante, piuVicino: false)
-        return .result(value: frase, dialog: IntentDialog(stringLiteral: frase))
+    func perform() async throws -> some IntentResult & ProvidesDialog & ReturnsValue<String> & OpensIntent {
+        try await RicercaComando.trovaEPorta(carburante: carburante?.carburante, piuVicino: false) { dialogo in
+            try await requestConfirmation(result: .result(dialog: dialogo), confirmationActionName: .go)
+        }
     }
 }
 
 struct DistributorePiuVicino: AppIntent {
     static var title: LocalizedStringResource = "Distributore più vicino"
-    static var description = IntentDescription("Trova il distributore più vicino a te che ha il prezzo del carburante scelto.")
+    static var description = IntentDescription("Trova il distributore più vicino a te che ha il prezzo del carburante scelto e ti chiede se portarti lì.")
 
     @Parameter(title: "Carburante")
     var carburante: CarburanteComando?
 
-    func perform() async throws -> some IntentResult & ProvidesDialog & ReturnsValue<String> {
-        let frase = try await RicercaComando.esegui(carburante: carburante?.carburante, piuVicino: true)
-        return .result(value: frase, dialog: IntentDialog(stringLiteral: frase))
+    func perform() async throws -> some IntentResult & ProvidesDialog & ReturnsValue<String> & OpensIntent {
+        try await RicercaComando.trovaEPorta(carburante: carburante?.carburante, piuVicino: true) { dialogo in
+            try await requestConfirmation(result: .result(dialog: dialogo), confirmationActionName: .go)
+        }
+    }
+}
+
+/// Apre il navigatore verso un punto. Lo usano le due azioni dopo il "sì" a "Ti porto lì?".
+struct NavigaAlDistributore: AppIntent {
+    static var title: LocalizedStringResource = "Naviga al distributore"
+    static var description = IntentDescription("Apre Google Maps (se c'è) o Mappe con il percorso in auto.")
+    static var openAppWhenRun = true
+
+    @Parameter(title: "Latitudine")
+    var latitudine: Double
+
+    @Parameter(title: "Longitudine")
+    var longitudine: Double
+
+    init() {}
+
+    init(latitudine: Double, longitudine: Double) {
+        self.latitudine = latitudine
+        self.longitudine = longitudine
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        let coordinate = "\(latitudine),\(longitudine)"
+        let google = URL(string: "comgooglemaps://?daddr=\(coordinate)&directionsmode=driving")!
+        let mappe = URL(string: "maps://?daddr=\(coordinate)&dirflg=d")!
+        let url = UIApplication.shared.canOpenURL(google) ? google : mappe
+        await UIApplication.shared.open(url)
+        return .result()
     }
 }
 
@@ -56,7 +90,9 @@ struct ComandiQuiCar: AppShortcutsProvider {
         AppShortcut(
             intent: DistributorePiuEconomico(),
             phrases: [
+                "Distributore economico con \(.applicationName)",
                 "Distributore più economico con \(.applicationName)",
+                "\(.applicationName) distributore economico",
                 "Benzina più economica con \(.applicationName)",
                 "Dove costa meno con \(.applicationName)",
                 "\(.applicationName) più economico"
@@ -65,7 +101,9 @@ struct ComandiQuiCar: AppShortcutsProvider {
         AppShortcut(
             intent: DistributorePiuVicino(),
             phrases: [
+                "Distributore vicino con \(.applicationName)",
                 "Distributore più vicino con \(.applicationName)",
+                "\(.applicationName) distributore vicino",
                 "Trova un distributore con \(.applicationName)",
                 "\(.applicationName) più vicino"
             ]
@@ -79,7 +117,19 @@ struct ErroreComando: Error, CustomLocalizedStringResourceConvertible {
 }
 
 enum RicercaComando {
-    static func esegui(carburante: Carburante?, piuVicino: Bool) async throws -> String {
+    /// Trova il distributore, chiede "Ti porto lì?" con `chiedi` e, se la risposta è sì,
+    /// passa a NavigaAlDistributore. Se la risposta è no, `chiedi` lancia un errore e Siri si ferma.
+    static func trovaEPorta(
+        carburante: Carburante?, piuVicino: Bool,
+        chiedi: (IntentDialog) async throws -> Void
+    ) async throws -> some IntentResult & ProvidesDialog & ReturnsValue<String> & OpensIntent {
+        let (d, frase) = try await cerca(carburante: carburante, piuVicino: piuVicino)
+        try await chiedi(IntentDialog(stringLiteral: frase + " Ti porto lì?"))
+        let nav = NavigaAlDistributore(latitudine: d.impianto.lat, longitudine: d.impianto.lon)
+        return .result(value: frase, opensIntent: nav, dialog: IntentDialog(stringLiteral: "Ti porto da \(Logica.titolo(d.impianto))."))
+    }
+
+    static func cerca(carburante: Carburante?, piuVicino: Bool) async throws -> (Distributore, String) {
         var pref = Preferenze.attuali
         if let carburante { pref.carburante = carburante }
         let posizione = try await PosizioneUnaVolta.leggi()
@@ -96,9 +146,8 @@ enum RicercaComando {
             }
             let lista = Logica.prepara(impianti, lat: lat, lon: lon, raggio: raggio,
                                        carburante: pref.carburante, modo: pref.modo)
-            let scelto = piuVicino ? Logica.piuVicino(lista) : Logica.piuEconomico(lista)
-            if let scelto {
-                return Logica.fraseComando(scelto, preferenze: pref, piuVicino: piuVicino)
+            if let scelto = piuVicino ? Logica.piuVicino(lista) : Logica.piuEconomico(lista) {
+                return (scelto, Logica.fraseComando(scelto, preferenze: pref, piuVicino: piuVicino))
             }
         }
         throw ErroreComando(messaggio: "Entro 20 km non trovo distributori con il prezzo \(pref.descrizione.lowercased()).")
