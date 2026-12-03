@@ -185,7 +185,7 @@ enum PercorsoInApp {
                 var risposta = await AscoltoVocale.condiviso.ascoltaUnaVolta()
                 if risposta.trimmingCharacters(in: .whitespaces).isEmpty && !Task.isCancelled {
                     // Non ha sentito niente: chiede ancora una volta
-                    await voce.leggiEAspetta("Non ho sentito. " + Logica.domandaTappa)
+                    await voce.leggiEAspetta("Non ho sentito. Rispondi: sì, portami. Oppure: no. " + Logica.domandaTappa)
                     risposta = await AscoltoVocale.condiviso.ascoltaUnaVolta()
                 }
                 guard Logica.rispostaSi(risposta), !Task.isCancelled else { return }
