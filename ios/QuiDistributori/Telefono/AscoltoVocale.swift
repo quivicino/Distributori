@@ -7,6 +7,20 @@ import WebKit
 /// ascoltato (vuoto se non ha sentito niente o se manca il permesso).
 /// Serve perché dentro un'app iOS la pagina non ha il riconoscimento vocale del browser.
 final class AscoltoVocale: NSObject, WKScriptMessageHandlerWithReply {
+    /// Uno solo per tutta l'app: lo usano la web app e i comandi (PercorsoInApp).
+    static let condiviso = AscoltoVocale()
+
+    /// Ascolta una risposta e restituisce il testo (vuoto se non ha sentito niente o manca il permesso).
+    @MainActor
+    func ascoltaUnaVolta() async -> String {
+        await withCheckedContinuation { (c: CheckedContinuation<String, Never>) in
+            autorizza { ok in
+                guard ok else { return c.resume(returning: "") }
+                self.ascolta { testo in c.resume(returning: testo) }
+            }
+        }
+    }
+
     private var motore: AVAudioEngine?
     private var richiesta: SFSpeechAudioBufferRecognitionRequest?
     private var compito: SFSpeechRecognitionTask?

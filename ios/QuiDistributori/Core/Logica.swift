@@ -176,6 +176,12 @@ enum Logica {
     static func fraseComando(_ d: Distributore, preferenze: Preferenze, piuVicino: Bool, oggi: Date = Date()) -> String {
         (piuVicino ? introVicino : introEconomico) + " " + voceRiquadro(d, preferenze: preferenze, oggi: oggi)
     }
+    /// Come RISPOSTA_SI in app.js: «sì», «si», «certo», «ok», «vai», «andiamo», «portami»…
+    static func rispostaSi(_ testo: String) -> Bool {
+        let schema = "(^|[^a-zà-ù])(s[iì]|certo|ok|okay|vai|andiamo|portami|perfetto|volentieri)(?![a-zà-ù])"
+        return testo.range(of: schema, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
     static let introEconomico = "Il più economico."
     static let introVicino = "Il più vicino."
     static let domanda = "Ti porto lì?"
