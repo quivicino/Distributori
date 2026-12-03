@@ -91,4 +91,19 @@ final class LogicaTests: XCTestCase {
         XCTAssertTrue(frase.hasPrefix("Il più economico è Distributore della Stazione, Corso Francia 10, Torino (TO): benzina self 1,749 euro al litro, a "), frase)
         XCTAssertNil(Logica.piuVicino([]))
     }
+
+    func testPercorso() throws {
+        let t = try JSONDecoder().decode(Tessera.self, from: tessera)
+        // Strada dritta da ovest a est lungo la latitudine 45.07, da Collegno a Torino
+        let perc = Percorso([.init(lat: 45.07, lon: 7.55), .init(lat: 45.07, lon: 7.70)])
+        XCTAssertEqual(perc.lunghezza, Logica.distanza(45.07, 7.55, 45.07, 7.70), accuracy: 0.001)
+        let v = try XCTUnwrap(perc.vicino(lat: 45.08, lon: 7.65, max: 2000))
+        XCTAssertEqual(v.dist, 1113, accuracy: 5, "1/100 di grado di latitudine")
+        XCTAssertNil(perc.vicino(lat: 45.08, lon: 7.65, max: 1000))
+        let lungo = perc.distributori(t.d, fascia: 1000, carburante: .benzina, modo: .selfService)
+        XCTAssertEqual(Set(lungo.map(\.d.id)), ["1001", "1003"], "A12 è a 1,1 km dalla strada, Milano lontanissima")
+        let q8 = try XCTUnwrap(lungo.first { $0.d.id == "1003" })
+        XCTAssertEqual(q8.km, Logica.distanza(45.07, 7.55, 45.07, 7.57) / 1000, accuracy: 0.05)
+        XCTAssertFalse(perc.tessere(fascia: 1000, passo: 0.25).isEmpty)
+    }
 }

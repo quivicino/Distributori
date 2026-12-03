@@ -92,6 +92,76 @@ struct DistributorePiuVicino: AppIntent {
     }
 }
 
+/// Distributore più economico lungo la strada verso una destinazione, partendo da dove sei.
+/// Stessa idea del pulsante "Percorso" della web app.
+struct DistributoreSulPercorso: AppIntent {
+    static var title: LocalizedStringResource = "Distributore sul percorso"
+    static var description = IntentDescription("Ti chiede dove vai, trova il distributore più economico lungo la strada e ti porta lì con una tappa prima della destinazione.")
+
+    @Parameter(title: "Destinazione")
+    var destinazione: String?
+
+    @Parameter(title: "Carburante")
+    var carburante: CarburanteComando?
+
+    @Parameter(title: "Distanza massima dalla strada", default: .unKm)
+    var fascia: FasciaComando
+
+    @Parameter(title: "Leggi ad alta voce", default: true)
+    var leggi: Bool
+
+    @Parameter(title: "Navigatore", default: .automatico)
+    var navigatore: NavigatoreComando
+
+    init() {}
+
+    init(leggi: Bool) { self.leggi = leggi }
+
+    func perform() async throws -> some IntentResult & ProvidesDialog & ReturnsValue<String> & OpensIntent {
+        var dove = (destinazione ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if dove.isEmpty {
+            if leggi { await VoceComandi.condivisa.leggi("Dove vai?") }
+            let risposta: String? = try await $destinazione.requestValue(IntentDialog(stringLiteral: "Dove vai?"))
+            dove = (risposta ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            await VoceComandi.condivisa.ferma()
+        }
+        guard !dove.isEmpty else { throw ErroreComando(messaggio: "Non ho capito dove vai.") }
+        let trovato = try await RicercaComando.sulPercorso(verso: dove, carburante: carburante?.carburante, fascia: fascia.metri)
+        let domanda = trovato.frase + " Ti porto lì e poi a destinazione?"
+        if leggi { await VoceComandi.condivisa.leggi(domanda) }
+        do {
+            try await requestConfirmation(result: .result(dialog: IntentDialog(stringLiteral: domanda)), confirmationActionName: .go)
+        } catch {
+            await VoceComandi.condivisa.ferma()
+            throw error
+        }
+        await VoceComandi.condivisa.ferma()
+        let nav = NavigaAlDistributore(latitudine: trovato.d.impianto.lat, longitudine: trovato.d.impianto.lon,
+                                       navigatore: navigatore, arrivo: trovato.arrivo)
+        return .result(value: trovato.frase, opensIntent: nav,
+                       dialog: IntentDialog(stringLiteral: "Ti porto da \(Logica.titolo(trovato.d.impianto)) e poi a \(trovato.nomeArrivo)."))
+    }
+}
+
+/// Quanto lontano dalla strada si può andare a fare benzina.
+enum FasciaComando: String, AppEnum {
+    case mezzoKm, unKm, dueKm, cinqueKm
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Distanza dalla strada"
+    static var caseDisplayRepresentations: [FasciaComando: DisplayRepresentation] = [
+        .mezzoKm: "500 m", .unKm: "1 km", .dueKm: "2 km", .cinqueKm: "5 km"
+    ]
+
+    var metri: Double {
+        switch self {
+        case .mezzoKm: return 500
+        case .unKm: return 1000
+        case .dueKm: return 2000
+        case .cinqueKm: return 5000
+        }
+    }
+}
+
 /// Apre il navigatore verso un punto. Lo usano le due azioni dopo il "sì" a "Ti porto lì?".
 struct NavigaAlDistributore: AppIntent {
     static var title: LocalizedStringResource = "Naviga al distributore"
@@ -109,10 +179,15 @@ struct NavigaAlDistributore: AppIntent {
     @Parameter(title: "Navigatore", default: .automatico)
     var navigatore: NavigatoreComando
 
-    init(latitudine: Double, longitudine: Double, navigatore: NavigatoreComando) {
+    /// Destinazione finale, se il distributore è una tappa lungo il percorso ("lat,lon").
+    @Parameter(title: "Destinazione dopo il distributore")
+    var arrivo: String?
+
+    init(latitudine: Double, longitudine: Double, navigatore: NavigatoreComando, arrivo: String? = nil) {
         self.latitudine = latitudine
         self.longitudine = longitudine
         self.navigatore = navigatore
+        self.arrivo = arrivo
     }
 
     @MainActor
@@ -123,12 +198,14 @@ struct NavigaAlDistributore: AppIntent {
             // Link di Google Maps con dir_action=navigate: parte subito la navigazione dalla
             // posizione attuale, senza dover toccare "Avvia". Lo schema comgooglemaps:// apre
             // solo l'anteprima del percorso, quindi resta come riserva.
-            let naviga = URL(string: "https://www.google.com/maps/dir/?api=1&destination=\(coordinate)&travelmode=driving&dir_action=navigate")!
+            // Con una destinazione finale il distributore diventa una tappa (waypoints), come nella web app.
+            let percorso = arrivo.map { "destination=\($0)&waypoints=\(coordinate)" } ?? "destination=\(coordinate)"
+            let naviga = URL(string: "https://www.google.com/maps/dir/?api=1&\(percorso)&travelmode=driving&dir_action=navigate")!
             if await UIApplication.shared.open(naviga, options: [.universalLinksOnly: true]) { return .result() }
             await UIApplication.shared.open(URL(string: "comgooglemaps://?daddr=\(coordinate)&directionsmode=driving")!)
             return .result()
         }
-        // Senza Google Maps: Mappe di Apple con il percorso in auto.
+        // Mappe di Apple: si va al distributore (Mappe non accetta tappe da un'altra app).
         let arrivo = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: latitudine, longitude: longitudine)))
         arrivo.name = "Distributore"
         arrivo.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDriving])
@@ -160,6 +237,15 @@ struct ComandiQuiCar: AppShortcutsProvider {
                 "\(.applicationName) più vicino"
             ]
         )
+        AppShortcut(
+            intent: DistributoreSulPercorso(leggi: false),
+            phrases: [
+                "Distributore sul percorso con \(.applicationName)",
+                "Mostra distributore sul percorso con \(.applicationName)",
+                "\(.applicationName) distributore sul percorso",
+                "Benzina lungo la strada con \(.applicationName)"
+            ]
+        )
     }
 }
 
@@ -187,6 +273,69 @@ enum RicercaComando {
         await VoceComandi.condivisa.ferma()
         let nav = NavigaAlDistributore(latitudine: d.impianto.lat, longitudine: d.impianto.lon, navigatore: navigatore)
         return .result(value: frase, opensIntent: nav, dialog: IntentDialog(stringLiteral: "Ti porto da \(Logica.titolo(d.impianto))."))
+    }
+
+    struct SulPercorso {
+        let d: Distributore
+        let frase: String
+        let arrivo: String       // "lat,lon" della destinazione
+        let nomeArrivo: String
+    }
+
+    static func sulPercorso(verso testo: String, carburante: Carburante?, fascia: Double) async throws -> SulPercorso {
+        var pref = Preferenze.attuali
+        if let carburante { pref.carburante = carburante }
+        let qui = try await PosizioneUnaVolta.leggi()
+
+        // Destinazione: cercata con le mappe di Apple, preferendo i posti vicini a te.
+        let luoghi: [CLPlacemark]
+        do {
+            let zona = CLCircularRegion(center: qui.coordinate, radius: 200_000, identifier: "vicino")
+            luoghi = try await CLGeocoder().geocodeAddressString(testo, in: zona, preferredLocale: Locale(identifier: "it_IT"))
+        } catch {
+            luoghi = []
+        }
+        guard let luogo = luoghi.first, let arrivo = luogo.location else {
+            throw ErroreComando(messaggio: "Non trovo \(testo). Prova ad aggiungere la città.")
+        }
+        let nomeArrivo = luogo.name ?? luogo.locality ?? testo
+
+        // Percorso in auto calcolato da Apple.
+        let richiesta = MKDirections.Request()
+        richiesta.source = MKMapItem(placemark: MKPlacemark(coordinate: qui.coordinate))
+        richiesta.destination = MKMapItem(placemark: MKPlacemark(coordinate: arrivo.coordinate))
+        richiesta.transportType = .automobile
+        let strada: MKRoute
+        do {
+            guard let r = try await MKDirections(request: richiesta).calculate().routes.first else { throw ErroreComando(messaggio: "") }
+            strada = r
+        } catch {
+            throw ErroreComando(messaggio: "Non riesco a calcolare il percorso verso \(nomeArrivo).")
+        }
+        let linea = strada.polyline
+        var coordinate = [CLLocationCoordinate2D](repeating: kCLLocationCoordinate2DInvalid, count: linea.pointCount)
+        linea.getCoordinates(&coordinate, range: NSRange(location: 0, length: linea.pointCount))
+        let percorso = Percorso(coordinate.map { Percorso.Punto(lat: $0.latitude, lon: $0.longitude) })
+
+        // Prima entro la distanza scelta dalla strada; se non c'è niente si allarga fino a 5 km.
+        for f in [fascia, 2000, 5000].filter({ $0 >= fascia }) {
+            let impianti: [Impianto]
+            do {
+                impianti = try await ArchivioPrezzi.condiviso.impianti { passo in percorso.tessere(fascia: f, passo: passo) }
+            } catch {
+                throw ErroreComando(messaggio: "Non riesco a scaricare i prezzi. Controlla la connessione a internet.")
+            }
+            let lungo = percorso.distributori(impianti, fascia: f, carburante: pref.carburante, modo: pref.modo)
+            let conPrezzo = lungo.filter { $0.d.prezzo != nil }
+            if let scelto = conPrezzo.min(by: { a, b in
+                a.d.prezzo! != b.d.prezzo! ? a.d.prezzo! < b.d.prezzo! : a.km < b.km
+            }) {
+                let frase = Logica.fraseSulPercorso(scelto.d, km: scelto.km, verso: nomeArrivo, preferenze: pref)
+                return SulPercorso(d: scelto.d, frase: frase,
+                                   arrivo: "\(arrivo.coordinate.latitude),\(arrivo.coordinate.longitude)", nomeArrivo: nomeArrivo)
+            }
+        }
+        throw ErroreComando(messaggio: "Lungo la strada verso \(nomeArrivo) non trovo distributori con il prezzo \(pref.descrizione.lowercased()).")
     }
 
     static func cerca(carburante: Carburante?, piuVicino: Bool) async throws -> (Distributore, String) {
