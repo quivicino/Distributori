@@ -128,6 +128,11 @@ final class LogicaTests: XCTestCase {
             .contains("GPL servito: 0,709 euro al litro."))
     }
 
+    func testRispostaSi() {
+        for si in ["sì", "Si", "sì grazie", "Ok", "vai pure", "certo"] { XCTAssertTrue(Logica.rispostaSi(si), si) }
+        for no in ["no", "", "simone", "basta", "Milano"] { XCTAssertFalse(Logica.rispostaSi(no), no) }
+    }
+
     /// Lo stesso link di linkNavigazione e linkTappa in app.js.
     func testLinkNavigatore() {
         XCTAssertEqual(Navigazione.linkGoogle(distributore: "45.1,7.6", arrivo: nil).absoluteString,

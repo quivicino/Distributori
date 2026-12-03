@@ -20,7 +20,7 @@ final class WebAppViewController: UIViewController, WKNavigationDelegate, WKUIDe
     static let indirizzo = URL(string: "https://quivicino.github.io/Distributori/")!
 
     private var webView: WKWebView!
-    private let ascolto = AscoltoVocale()
+    private let ascolto = AscoltoVocale.condiviso
     private let preferenze = PontePreferenze()
 
     override func loadView() {

@@ -106,15 +106,15 @@ struct DistributorePiuVicino: AppIntent {
 /// Stessa idea del pulsante "Percorso" della web app.
 struct DistributoreSulPercorso: AppIntent {
     static var title: LocalizedStringResource = "Distributore sul percorso"
-    static var description = IntentDescription("Ti chiede dove vai, apre Qui Car con il percorso e i distributori lungo la strada, ti legge il più economico e ti porta lì con una tappa prima della destinazione.")
+    static var description = IntentDescription("Apre Qui Car, ti chiede a voce dove vai, mostra il percorso con i distributori lungo la strada, ti legge il più economico e, se rispondi sì, ti porta lì con una tappa prima della destinazione.")
     /// Si apre l'app: sullo schermo si vede il percorso con i distributori, come con il pulsante Percorso.
     static var openAppWhenRun = true
 
-    /// Obbligatoria: se manca, Siri (o Comandi Rapidi) chiede «Dove vai?» prima di aprire l'app.
-    /// Chiederla dentro perform, con l'app che si apre e la voce dell'app che parla, faceva ripetere
-    /// la domanda e Siri prendeva la risposta come una nuova richiesta (la scheda di Mappe «Milano, Italia»).
-    @Parameter(title: "Destinazione", requestValueDialog: IntentDialog("Dove vai?"))
-    var destinazione: String
+    /// Se manca, «Dove vai?» lo chiede l'app, a voce, dopo essersi aperta. Lasciarlo chiedere a Siri non va:
+    /// quando l'app si apre Siri smette di ascoltare la risposta e prende «Milano» come una nuova richiesta
+    /// (la sua scheda di Mappe «Milano, Italia · Indicazioni») e il comando non prosegue.
+    @Parameter(title: "Destinazione", description: "Vuota: Qui Car ti chiede a voce dove vai")
+    var destinazione: String?
 
     @Parameter(title: "Carburante")
     var carburante: CarburanteComando?
@@ -138,30 +138,59 @@ struct DistributoreSulPercorso: AppIntent {
 
     init(leggi: Bool) { self.leggi = leggi }
 
-    func perform() async throws -> some IntentResult & ProvidesDialog & ReturnsValue<String> & OpensIntent {
-        let dove = destinazione.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !dove.isEmpty else { throw ErroreComando(messaggio: "Non ho capito dove vai.") }
-        let trovato = try await RicercaComando.sulPercorso(verso: dove, carburante: carburante?.carburante,
-                                                           fascia: fascia?.metri ?? Preferenze.fasciaPercorso)
-        // Sullo schermo lo stesso percorso del pulsante Percorso, con il riquadro del distributore scelto
-        let pref = Preferenze.attuali
-        await PonteWebApp.condiviso.mostraPercorso(
-            lat: trovato.coordinateArrivo.latitude, lon: trovato.coordinateArrivo.longitude, nome: trovato.nomeArrivo,
-            fascia: fascia?.metri ?? Preferenze.fasciaPercorso,
-            carburante: (carburante?.carburante ?? pref.carburante).rawValue, idDistributore: trovato.d.impianto.id)
-        let domanda = trovato.frase + " " + Logica.domandaTappa
-        if leggi { await VoceComandi.condivisa.leggi(trovato.frase, poi: Logica.domandaTappa, dopo: RicercaComando.pausa(pausa)) }
-        do {
-            try await requestConfirmation(result: .result(dialog: IntentDialog(stringLiteral: domanda)), confirmationActionName: .go)
-        } catch {
-            await VoceComandi.condivisa.ferma()
-            throw error
+    /// Il comando apre Qui Car e passa la mano all'app, che fa tutto a voce senza Siri (PercorsoInApp):
+    /// domanda «Dove vai?», percorso con i distributori sullo schermo, lettura, pausa, «Ti porto lì e poi
+    /// a destinazione?», ascolto del sì e navigatore. Così Siri non si mette in mezzo alle risposte.
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        PercorsoInApp.avvia(destinazione: destinazione, carburante: carburante?.carburante,
+                            fascia: fascia?.metri ?? Preferenze.fasciaPercorso,
+                            pausa: RicercaComando.pausa(pausa), navigatore: navigatore)
+        return .result()
+    }
+}
+
+/// «Distributore sul percorso» dentro l'app aperta: parla con la voce dell'app e ascolta con il microfono.
+@MainActor
+enum PercorsoInApp {
+    private static var inCorso: Task<Void, Never>?
+
+    static func avvia(destinazione: String?, carburante: Carburante?, fascia: Double, pausa: Int, navigatore: NavigatoreComando) {
+        inCorso?.cancel()
+        inCorso = Task { @MainActor in
+            // Lascia a Siri il tempo di chiudersi e di liberare il microfono
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            let voce = VoceComandi.condivisa
+            var dove = (destinazione ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            var tentativi = 0
+            while dove.isEmpty && tentativi < 2 && !Task.isCancelled {
+                tentativi += 1
+                await voce.leggiEAspetta(tentativi == 1 ? "Dove vai?" : "Non ho capito. Dove vai?")
+                dove = await AscoltoVocale.condiviso.ascoltaUnaVolta().trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            guard !Task.isCancelled else { return }
+            guard !dove.isEmpty else { return await voce.leggiEAspetta("Non ho capito dove vai. Riprova.") }
+            do {
+                let trovato = try await RicercaComando.sulPercorso(verso: dove, carburante: carburante, fascia: fascia)
+                guard !Task.isCancelled else { return }
+                // Sullo schermo lo stesso percorso del pulsante Percorso, con il riquadro del distributore scelto
+                PonteWebApp.condiviso.mostraPercorso(
+                    lat: trovato.coordinateArrivo.latitude, lon: trovato.coordinateArrivo.longitude, nome: trovato.nomeArrivo,
+                    fascia: fascia, carburante: (carburante ?? Preferenze.attuali.carburante).rawValue,
+                    idDistributore: trovato.d.impianto.id)
+                await voce.leggiEAspetta(trovato.frase, poi: Logica.domandaTappa, dopo: pausa)
+                guard !Task.isCancelled else { return }
+                let risposta = await AscoltoVocale.condiviso.ascoltaUnaVolta()
+                guard Logica.rispostaSi(risposta), !Task.isCancelled else { return }
+                await voce.leggiEAspetta(Logica.rispostaTappa)
+                await Navigazione.apri(latitudine: trovato.d.impianto.lat, longitudine: trovato.d.impianto.lon,
+                                       arrivo: trovato.arrivo, navigatore: navigatore)
+            } catch let errore as ErroreComando {
+                await voce.leggiEAspetta(errore.messaggio)
+            } catch {
+                await voce.leggiEAspetta("Non riesco a trovare il percorso. Riprova tra poco.")
+            }
         }
-        await VoceComandi.condivisa.ferma()
-        let nav = NavigaAlDistributore(latitudine: trovato.d.impianto.lat, longitudine: trovato.d.impianto.lon,
-                                       navigatore: navigatore, arrivo: trovato.arrivo)
-        return .result(value: trovato.frase, opensIntent: nav,
-                       dialog: IntentDialog(stringLiteral: Logica.rispostaTappa))
     }
 }
 
@@ -491,6 +520,32 @@ final class VoceComandi: NSObject, AVSpeechSynthesizerDelegate {
 
     func leggi(_ testo: String) { leggi(testo, poi: nil, dopo: 0) }
 
+    private var attesa: CheckedContinuation<Void, Never>?
+
+    /// Come `leggi`, ma torna solo quando ha finito di parlare (per poi ascoltare la risposta).
+    func leggiEAspetta(_ testo: String, poi: String? = nil, dopo pausa: Int = 0) async {
+        finisciAttesa()
+        giroAttesa += 1
+        let giro = giroAttesa
+        // Riserva: se la voce non parte o non avvisa della fine, non si resta fermi per sempre
+        let secondi = Double(testo.count + (poi?.count ?? 0)) * 0.12 + Double(pausa) + 6
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64(secondi * 1_000_000_000))
+            if self.giroAttesa == giro { self.finisciAttesa() }
+        }
+        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+            leggi(testo, poi: poi, dopo: pausa)
+            attesa = c
+        }
+    }
+    private var giroAttesa = 0
+
+    private func finisciAttesa() {
+        let c = attesa
+        attesa = nil
+        c?.resume()
+    }
+
     /// Legge `testo` e, dopo `dopo` secondi di silenzio, `poi` (per esempio la domanda "Ti porto lì?").
     func leggi(_ testo: String, poi: String?, dopo pausa: Int) {
         let sessione = AVAudioSession.sharedInstance()
@@ -515,6 +570,7 @@ final class VoceComandi: NSObject, AVSpeechSynthesizerDelegate {
     func ferma() {
         if sintesi.isSpeaking { sintesi.stopSpeaking(at: .immediate) }
         rilasciaAudio()
+        finisciAttesa()
     }
 
     private func rilasciaAudio() {
@@ -523,7 +579,13 @@ final class VoceComandi: NSObject, AVSpeechSynthesizerDelegate {
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
         Task { @MainActor in
-            if utterance === self.ultima { self.rilasciaAudio() }
+            if utterance === self.ultima { self.rilasciaAudio(); self.finisciAttesa() }
+        }
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        Task { @MainActor in
+            if utterance === self.ultima { self.finisciAttesa() }
         }
     }
 
