@@ -664,20 +664,7 @@
       const a = await geocodifica(testoA);
       if (!a) { avviso("Arrivo non trovato. Prova ad aggiungere la città."); return; }
       const r = await calcolaPercorso(da, a, evita);
-      stato.percorso = {
-        perc: DL.indicizzaPercorso(r.punti), da: da.nome, daGps: !!da.gps, a: a.nome, arrivo: [a.lat, a.lon],
-        metri: r.metri, secondi: r.secondi, fascia
-      };
-      stato.tutti = [];
-      stato.seguiGps = false;
-      chiudiFormPercorso();
-      aggiornaModoPercorso();
-      mappa.closePopup();
-      render();
-      if (lineaPercorso) mappa.fitBounds(lineaPercorso.getBounds(), { padding: [30, 30] });
-      if (r.evitaNonRiuscito) toast("Non è stato possibile evitare le autostrade: percorso normale.");
-      if (window.goatcounter && window.goatcounter.count) window.goatcounter.count({ path: "percorso", title: "Distributori sul percorso", event: true });
-      carica();
+      impostaPercorso(da, a, r, fascia);
     } catch (err) {
       console.warn("Percorso non calcolato", err);
       avviso("Non riesco a calcolare il percorso. Controlla la connessione e riprova.");
@@ -686,6 +673,57 @@
       vai.textContent = "Mostra i distributori";
     }
   });
+  function impostaPercorso(da, a, r, fascia) {
+    stato.percorso = {
+      perc: DL.indicizzaPercorso(r.punti), da: da.nome, daGps: !!da.gps, a: a.nome, arrivo: [a.lat, a.lon],
+      metri: r.metri, secondi: r.secondi, fascia
+    };
+    stato.tutti = [];
+    stato.seguiGps = false;
+    chiudiFormPercorso();
+    aggiornaModoPercorso();
+    mappa.closePopup();
+    render();
+    if (lineaPercorso) mappa.fitBounds(lineaPercorso.getBounds(), { padding: [30, 30] });
+    if (r.evitaNonRiuscito) toast("Non è stato possibile evitare le autostrade: percorso normale.");
+    if (window.goatcounter && window.goatcounter.count) window.goatcounter.count({ path: "percorso", title: "Distributori sul percorso", event: true });
+    carica();
+  }
+
+  // ---------- Comandi dall'app Qui Car (Siri, Comandi Rapidi) ----------
+  // Il comando «Distributore sul percorso» apre l'app e chiama QuiCar.mostraPercorso: si vede lo stesso
+  // percorso del pulsante Percorso, con i distributori lungo la strada e il riquadro di quello scelto.
+  // La lettura e la domanda «Ti porto lì?» le fa il comando (Siri), quindi qui il riquadro resta muto.
+  const attendi = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  let popupMuto = false;
+  window.QuiCar = {
+    async mostraPercorso(o) {
+      try {
+        if (o.carburante && DL.CARBURANTI[o.carburante] && o.carburante !== stato.carburante) {
+          stato.carburante = o.carburante;      // solo per questa volta: non cambia la scelta salvata
+          $("carburante").value = o.carburante;
+        }
+        for (let i = 0; !stato.gps && i < 40; i++) await attendi(500);
+        if (!stato.gps) { toast("Posizione non disponibile: non riesco a mostrare il percorso."); return "gps"; }
+        const da = { lat: stato.gps.lat, lon: stato.gps.lon, nome: "la tua posizione", gps: true };
+        const a = { lat: +o.lat, lon: +o.lon, nome: o.nome || "destinazione" };
+        $("perc-da").value = ""; $("perc-a").value = a.nome;
+        const fascia = +o.fascia || +leggiPref("percFascia", "1000") || 1000;
+        const r = await calcolaPercorso(da, a, leggiPref("percEvita", "0") === "1");
+        impostaPercorso(da, a, r, fascia);
+        await attendi(100);
+        for (let i = 0; stato.caricando && i < 60; i++) await attendi(500);
+        const d = stato.vicini.find((x) => String(x.i) === String(o.id)) || piuEconomico();
+        if (d) { popupMuto = true; mostra(d); setTimeout(() => { popupMuto = false; }, 3000); }
+        return d ? "ok" : "vuoto";
+      } catch (e) {
+        console.warn("Percorso dal comando non riuscito", e);
+        toast("Non riesco a calcolare il percorso. Controlla la connessione.");
+        return "errore";
+      }
+    }
+  };
+
   $("btn-percorso").addEventListener("click", () => { if (!chiudiFormPercorso()) apriPercorso(); });
   $("btn-chiudi-form-percorso").addEventListener("click", chiudiFormPercorso);
   $("percorso-testo").addEventListener("click", () => {
@@ -916,6 +954,7 @@
   }
   mappa.on("popupopen", (e) => {
     const giro = ++giroDomanda;
+    if (popupMuto) { popupMuto = false; return; }
     if (!letturaAttiva) return;
     const el = e.popup.getElement && e.popup.getElement();
     const pop = el ? el.querySelector(".pop") : null;

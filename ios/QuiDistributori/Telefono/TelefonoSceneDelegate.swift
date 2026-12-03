@@ -42,6 +42,7 @@ final class WebAppViewController: UIViewController, WKNavigationDelegate, WKUIDe
         webView.allowsBackForwardNavigationGestures = true
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         view = webView
+        PonteWebApp.condiviso.webView = webView
     }
 
     override func viewDidLoad() {
@@ -87,6 +88,10 @@ final class WebAppViewController: UIViewController, WKNavigationDelegate, WKUIDe
         mostraErrore()
     }
 
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        PonteWebApp.condiviso.prova()
+    }
+
     private func mostraErrore() {
         let html = """
         <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -102,5 +107,41 @@ final class WebAppViewController: UIViewController, WKNavigationDelegate, WKUIDe
 final class PontePreferenze: NSObject, WKScriptMessageHandler {
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         if let dati = message.body as? [String: Any] { Preferenze.daWebApp(dati) }
+    }
+}
+
+/// Fa fare qualcosa alla web app dai comandi (Siri, Comandi Rapidi). Se la pagina non è ancora pronta
+/// (app appena aperta dal comando) riprova ogni mezzo secondo per 30 secondi.
+@MainActor
+final class PonteWebApp {
+    static let condiviso = PonteWebApp()
+    weak var webView: WKWebView?
+    private var inAttesa: String?
+    private var tentativi = 0
+
+    /// Mostra nell'app il percorso verso la destinazione, con il distributore scelto (QuiCar.mostraPercorso in app.js).
+    func mostraPercorso(lat: Double, lon: Double, nome: String, fascia: Double, carburante: String, idDistributore: String) {
+        let dati: [String: Any] = ["lat": lat, "lon": lon, "nome": nome, "fascia": fascia, "carburante": carburante, "id": idDistributore]
+        guard let json = try? JSONSerialization.data(withJSONObject: dati), let testo = String(data: json, encoding: .utf8) else { return }
+        inAttesa = "window.QuiCar && window.QuiCar.mostraPercorso ? (window.QuiCar.mostraPercorso(\(testo)), 1) : 0"
+        tentativi = 0
+        prova()
+    }
+
+    func prova() {
+        guard let js = inAttesa else { return }
+        guard let web = webView, !web.isLoading else { return riprova() }
+        web.evaluateJavaScript(js) { [weak self] esito, _ in
+            Task { @MainActor in
+                guard let self else { return }
+                if (esito as? Int) == 1 || (esito as? Bool) == true { self.inAttesa = nil } else { self.riprova() }
+            }
+        }
+    }
+
+    private func riprova() {
+        tentativi += 1
+        guard tentativi < 60 else { inAttesa = nil; return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.prova() }
     }
 }

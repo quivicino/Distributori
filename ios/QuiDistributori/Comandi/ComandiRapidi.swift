@@ -106,7 +106,9 @@ struct DistributorePiuVicino: AppIntent {
 /// Stessa idea del pulsante "Percorso" della web app.
 struct DistributoreSulPercorso: AppIntent {
     static var title: LocalizedStringResource = "Distributore sul percorso"
-    static var description = IntentDescription("Ti chiede dove vai, trova il distributore più economico lungo la strada e ti porta lì con una tappa prima della destinazione.")
+    static var description = IntentDescription("Ti chiede dove vai, apre Qui Car con il percorso e i distributori lungo la strada, ti legge il più economico e ti porta lì con una tappa prima della destinazione.")
+    /// Si apre l'app: sullo schermo si vede il percorso con i distributori, come con il pulsante Percorso.
+    static var openAppWhenRun = true
 
     @Parameter(title: "Destinazione")
     var destinazione: String?
@@ -144,6 +146,12 @@ struct DistributoreSulPercorso: AppIntent {
         guard !dove.isEmpty else { throw ErroreComando(messaggio: "Non ho capito dove vai.") }
         let trovato = try await RicercaComando.sulPercorso(verso: dove, carburante: carburante?.carburante,
                                                            fascia: fascia?.metri ?? Preferenze.fasciaPercorso)
+        // Sullo schermo lo stesso percorso del pulsante Percorso, con il riquadro del distributore scelto
+        let pref = Preferenze.attuali
+        await PonteWebApp.condiviso.mostraPercorso(
+            lat: trovato.coordinateArrivo.latitude, lon: trovato.coordinateArrivo.longitude, nome: trovato.nomeArrivo,
+            fascia: fascia?.metri ?? Preferenze.fasciaPercorso,
+            carburante: (carburante?.carburante ?? pref.carburante).rawValue, idDistributore: trovato.d.impianto.id)
         let domanda = trovato.frase + " " + Logica.domandaTappa
         if leggi { await VoceComandi.condivisa.leggi(trovato.frase, poi: Logica.domandaTappa, dopo: RicercaComando.pausa(pausa)) }
         do {
@@ -335,6 +343,7 @@ enum RicercaComando {
         let frase: String
         let arrivo: String       // "lat,lon" della destinazione
         let nomeArrivo: String
+        let coordinateArrivo: CLLocationCoordinate2D
     }
 
     static func sulPercorso(verso testo: String, carburante: Carburante?, fascia: Double) async throws -> SulPercorso {
@@ -386,7 +395,8 @@ enum RicercaComando {
             if let migliore = Logica.piuEconomico(lungo.map({ $0.d })), let scelto = lungo.first(where: { $0.d.id == migliore.id }) {
                 let frase = Logica.fraseSulPercorso(scelto.d, km: scelto.km, verso: nomeArrivo, preferenze: pref)
                 return SulPercorso(d: scelto.d, frase: frase,
-                                   arrivo: "\(arrivo.coordinate.latitude),\(arrivo.coordinate.longitude)", nomeArrivo: nomeArrivo)
+                                   arrivo: "\(arrivo.coordinate.latitude),\(arrivo.coordinate.longitude)", nomeArrivo: nomeArrivo,
+                                   coordinateArrivo: arrivo.coordinate)
             }
         }
         throw ErroreComando(messaggio: "Lungo la strada verso \(nomeArrivo) non trovo distributori con il prezzo \(pref.descrizione.lowercased()).")
