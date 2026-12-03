@@ -128,15 +128,27 @@ final class PonteWebApp {
         giro += 1
         let mio = giro
         let dati: [String: Any] = ["lat": lat, "lon": lon, "nome": nome, "fascia": fascia, "carburante": carburante, "id": idDistributore]
+        guard let json = try? JSONSerialization.data(withJSONObject: dati), let testo = String(data: json, encoding: .utf8) else { return }
+        // Solo evaluateJavaScript (Objective-C): le versioni async di WebKit per Swift mancano sui sistemi più vecchi.
+        let avvia = "(window.QuiCar && window.QuiCar.mostraPercorso) ? (window.__quiCarPercorso = 'in corso', " +
+            "window.QuiCar.mostraPercorso(\(testo)).then(function (r) { window.__quiCarPercorso = r || 'fatto'; }), 1) : 0"
         let inizio = Date()
+        var avviato = false
         while mio == giro && Date().timeIntervalSince(inizio) < attesaMassima {
             if let web = webView, !web.isLoading {
-                let esito = try? await web.callAsyncJavaScript(
-                    "if (!window.QuiCar || !window.QuiCar.mostraPercorso) return 'attesa'; return await window.QuiCar.mostraPercorso(o);",
-                    arguments: ["o": dati], in: nil, contentWorld: .page)
-                if let testo = esito as? String, testo != "attesa" { return }
+                if !avviato {
+                    avviato = (await esegui(avvia, in: web) as? Int) == 1
+                } else if let stato = await esegui("window.__quiCarPercorso || ''", in: web) as? String, stato != "in corso" {
+                    return
+                }
             }
             try? await Task.sleep(nanoseconds: 500_000_000)
+        }
+    }
+
+    private func esegui(_ js: String, in web: WKWebView) async -> Any? {
+        await withCheckedContinuation { (c: CheckedContinuation<Any?, Never>) in
+            web.evaluateJavaScript(js) { esito, _ in c.resume(returning: esito) }
         }
     }
 }
