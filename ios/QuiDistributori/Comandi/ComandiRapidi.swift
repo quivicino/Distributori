@@ -174,13 +174,20 @@ enum PercorsoInApp {
                 let trovato = try await RicercaComando.sulPercorso(verso: dove, carburante: carburante, fascia: fascia)
                 guard !Task.isCancelled else { return }
                 // Sullo schermo lo stesso percorso del pulsante Percorso, con il riquadro del distributore scelto
-                PonteWebApp.condiviso.mostraPercorso(
+                // (si aspetta che la pagina abbia finito: i suoi suoni interromperebbero voce e microfono)
+                await PonteWebApp.condiviso.mostraPercorso(
                     lat: trovato.coordinateArrivo.latitude, lon: trovato.coordinateArrivo.longitude, nome: trovato.nomeArrivo,
                     fascia: fascia, carburante: (carburante ?? Preferenze.attuali.carburante).rawValue,
                     idDistributore: trovato.d.impianto.id)
+                guard !Task.isCancelled else { return }
                 await voce.leggiEAspetta(trovato.frase, poi: Logica.domandaTappa, dopo: pausa)
                 guard !Task.isCancelled else { return }
-                let risposta = await AscoltoVocale.condiviso.ascoltaUnaVolta()
+                var risposta = await AscoltoVocale.condiviso.ascoltaUnaVolta()
+                if risposta.trimmingCharacters(in: .whitespaces).isEmpty && !Task.isCancelled {
+                    // Non ha sentito niente: chiede ancora una volta
+                    await voce.leggiEAspetta("Non ho sentito. " + Logica.domandaTappa)
+                    risposta = await AscoltoVocale.condiviso.ascoltaUnaVolta()
+                }
                 guard Logica.rispostaSi(risposta), !Task.isCancelled else { return }
                 await voce.leggiEAspetta(Logica.rispostaTappa)
                 await Navigazione.apri(latitudine: trovato.d.impianto.lat, longitudine: trovato.d.impianto.lon,

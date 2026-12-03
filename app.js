@@ -159,6 +159,8 @@
   // ---------- Suoni ----------
   let audio = null;
   let suoniAttivi = leggiPref("suoni", "1") !== "0";
+  // Mentre un comando dell'app (Siri) parla e ascolta, la pagina non suona: i suoni gli toglierebbero il microfono
+  let suoniSospesiFino = 0;
   function sbloccaAudio() {
     try {
       if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
@@ -184,7 +186,7 @@
   document.addEventListener("touchend", sbloccaVoce, { passive: true });
   document.addEventListener("click", sbloccaVoce, { passive: true });
   function suona(note, volume) {
-    if (!suoniAttivi || !audio || document.hidden) return;
+    if (!suoniAttivi || !audio || document.hidden || Date.now() < suoniSospesiFino) return;
     if (audio.state !== "running") { audio.resume().catch(() => {}); if (audio.state !== "running") return; }
     const t0 = audio.currentTime + 0.02;
     for (const [freq, inizio, durata] of note) {
@@ -698,6 +700,7 @@
   let popupMuto = false;
   window.QuiCar = {
     async mostraPercorso(o) {
+      suoniSospesiFino = Date.now() + 120000;
       try {
         if (o.carburante && DL.CARBURANTI[o.carburante] && o.carburante !== stato.carburante) {
           stato.carburante = o.carburante;      // solo per questa volta: non cambia la scelta salvata
@@ -962,7 +965,7 @@
     introVoce = "";
     if (pop) leggi((intro ? intro + " " : "") + pop.dataset.voce, () => chiediSePortare(pop, giro));
   });
-  mappa.on("popupclose", () => { giroDomanda++; if (sintesi) sintesi.cancel(); });
+  mappa.on("popupclose", () => { giroDomanda++; if (sintesi && (sintesi.speaking || sintesi.pending)) sintesi.cancel(); });
   if (puoAscoltare && sintesi) $("riga-domanda").hidden = false;
   $("domanda").value = domanda;
   $("domanda").addEventListener("change", (e) => { domanda = e.target.value; salvaPref("domanda", domanda); });

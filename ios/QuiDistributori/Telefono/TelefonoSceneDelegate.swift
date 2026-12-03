@@ -111,37 +111,44 @@ final class PontePreferenze: NSObject, WKScriptMessageHandler {
 }
 
 /// Fa fare qualcosa alla web app dai comandi (Siri, Comandi Rapidi). Se la pagina non è ancora pronta
-/// (app appena aperta dal comando) riprova ogni mezzo secondo per 30 secondi.
+/// (app appena aperta dal comando) riprova ogni mezzo secondo.
 @MainActor
 final class PonteWebApp {
     static let condiviso = PonteWebApp()
     weak var webView: WKWebView?
-    private var inAttesa: String?
-    private var tentativi = 0
+    private var giro = 0
 
-    /// Mostra nell'app il percorso verso la destinazione, con il distributore scelto (QuiCar.mostraPercorso in app.js).
-    func mostraPercorso(lat: Double, lon: Double, nome: String, fascia: Double, carburante: String, idDistributore: String) {
+    func prova() {}   // la pagina ha finito di caricarsi: i tentativi di `mostraPercorso` ripartono da soli
+
+    /// Mostra nell'app il percorso verso la destinazione, con il distributore scelto (QuiCar.mostraPercorso in app.js),
+    /// e aspetta che la web app abbia finito (percorso calcolato e prezzi scaricati), al massimo `attesaMassima` secondi.
+    /// Così la voce e il microfono dei comandi partono dopo i suoni della pagina, che altrimenti li interrompono.
+    func mostraPercorso(lat: Double, lon: Double, nome: String, fascia: Double, carburante: String,
+                        idDistributore: String, attesaMassima: Double = 40) async {
+        giro += 1
+        let mio = giro
         let dati: [String: Any] = ["lat": lat, "lon": lon, "nome": nome, "fascia": fascia, "carburante": carburante, "id": idDistributore]
         guard let json = try? JSONSerialization.data(withJSONObject: dati), let testo = String(data: json, encoding: .utf8) else { return }
-        inAttesa = "window.QuiCar && window.QuiCar.mostraPercorso ? (window.QuiCar.mostraPercorso(\(testo)), 1) : 0"
-        tentativi = 0
-        prova()
-    }
-
-    func prova() {
-        guard let js = inAttesa else { return }
-        guard let web = webView, !web.isLoading else { return riprova() }
-        web.evaluateJavaScript(js) { [weak self] esito, _ in
-            Task { @MainActor in
-                guard let self else { return }
-                if (esito as? Int) == 1 || (esito as? Bool) == true { self.inAttesa = nil } else { self.riprova() }
+        // Solo evaluateJavaScript (Objective-C): le versioni async di WebKit per Swift mancano sui sistemi più vecchi.
+        let avvia = "(window.QuiCar && window.QuiCar.mostraPercorso) ? (window.__quiCarPercorso = 'in corso', " +
+            "window.QuiCar.mostraPercorso(\(testo)).then(function (r) { window.__quiCarPercorso = r || 'fatto'; }), 1) : 0"
+        let inizio = Date()
+        var avviato = false
+        while mio == giro && Date().timeIntervalSince(inizio) < attesaMassima {
+            if let web = webView, !web.isLoading {
+                if !avviato {
+                    avviato = (await esegui(avvia, in: web) as? Int) == 1
+                } else if let stato = await esegui("window.__quiCarPercorso || ''", in: web) as? String, stato != "in corso" {
+                    return
+                }
             }
+            try? await Task.sleep(nanoseconds: 500_000_000)
         }
     }
 
-    private func riprova() {
-        tentativi += 1
-        guard tentativi < 60 else { inAttesa = nil; return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.prova() }
+    private func esegui(_ js: String, in web: WKWebView) async -> Any? {
+        await withCheckedContinuation { (c: CheckedContinuation<Any?, Never>) in
+            web.evaluateJavaScript(js) { esito, _ in c.resume(returning: esito) }
+        }
     }
 }
