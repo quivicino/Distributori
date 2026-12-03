@@ -809,7 +809,7 @@
     const scelta = (buone.length ? buone : it).slice().sort((a, b) => punteggioVoce(b) - punteggioVoce(a));
     return scelta[0] || null;
   }
-  function leggi(testo) {
+  function leggi(testo, fine) {
     if (!sintesi || !testo) return;
     sintesi.cancel();
     const u = new SpeechSynthesisUtterance(testo);
@@ -817,15 +817,80 @@
     const v = vocItaliana();
     if (v) u.voice = v;
     u.rate = 1;
+    if (fine) u.onend = fine;
     sintesi.speak(u);
   }
+
+  // ---------- «Ti porto lì?» a voce ----------
+  // Dopo la lettura del riquadro, e una pausa per guardare lo schermo, l'app chiede «Ti porto lì?»
+  // e ascolta la risposta: se dici «sì» fa come il pulsante «Portami qui» (sul percorso: «Fermati
+  // qui e prosegui»). Ascolta con il riconoscimento vocale delle app Qui Car o del browser.
+  let domanda = leggiPref("domanda", "3");
+  let giroDomanda = 0;   // cambia a ogni riquadro aperto o chiuso: annulla domande vecchie
+  const Riconoscimento = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const ascoltoApp = !!((window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.quiCarAscolta) || window.QuiCarAscolto);
+  const puoAscoltare = ascoltoApp || !!Riconoscimento;
+  let richiesteApp = 0;
+  const risposteApp = {};
+  window.__quiCarRisposta = (id, testo) => { const r = risposteApp[id]; delete risposteApp[id]; if (r) r(testo || ""); };
+  function ascolta() {
+    // App Qui Car per iPhone
+    const h = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.quiCarAscolta;
+    if (h) return h.postMessage("ascolta").then((t) => t || "").catch(() => "");
+    // App Qui Car per Android
+    if (window.QuiCarAscolto) {
+      return new Promise((ok) => {
+        const id = "r" + (++richiesteApp);
+        risposteApp[id] = ok;
+        setTimeout(() => window.__quiCarRisposta(id, ""), 12000);
+        window.QuiCarAscolto.ascolta(id);
+      });
+    }
+    // Browser (Chrome, Safari)
+    if (!Riconoscimento) return Promise.resolve("");
+    return new Promise((ok) => {
+      const r = new Riconoscimento();
+      r.lang = "it-IT"; r.interimResults = false; r.maxAlternatives = 3;
+      let fatto = false;
+      const fine = (t) => { if (!fatto) { fatto = true; ok(t); } };
+      r.onresult = (e) => fine(Array.from(e.results[0] || []).map((a) => a.transcript).join(" "));
+      r.onerror = () => fine("");
+      r.onend = () => fine("");
+      try { r.start(); } catch (err) { fine(""); }
+      setTimeout(() => { try { r.stop(); } catch (err) { /* già fermo */ } }, 6000);
+    });
+  }
+  const RISPOSTA_SI = /(^|[^a-zà-ù])(s[iì]|certo|ok|okay|vai|andiamo|portami|perfetto|volentieri)(?![a-zà-ù])/i;
+  function apriNavigatore(url) {
+    // Nelle app il link lo apre l'app stessa (Google Maps o Mappe); nel browser una nuova scheda.
+    if (/QuiCar\//.test(navigator.userAgent || "")) { location.href = url; return; }
+    const w = window.open(url, "_blank", "noopener");
+    if (!w) location.href = url;
+  }
+  function chiediSePortare(pop, giro) {
+    const link = pop.querySelector(".pop-tappa") || pop.querySelector(".pop-vai");
+    if (!link || domanda === "no" || !puoAscoltare || giro !== giroDomanda) return;
+    setTimeout(() => {
+      if (giro !== giroDomanda) return;
+      leggi("Ti porto lì?", async () => {
+        if (giro !== giroDomanda) return;
+        const risposta = await ascolta();
+        if (giro !== giroDomanda) return;
+        if (RISPOSTA_SI.test(risposta)) { leggi("Ti porto lì."); apriNavigatore(link.href); }
+      });
+    }, (+domanda || 0) * 1000);
+  }
   mappa.on("popupopen", (e) => {
+    const giro = ++giroDomanda;
     if (!letturaAttiva) return;
     const el = e.popup.getElement && e.popup.getElement();
     const pop = el ? el.querySelector(".pop") : null;
-    if (pop) leggi(pop.dataset.voce);
+    if (pop) leggi(pop.dataset.voce, () => chiediSePortare(pop, giro));
   });
-  mappa.on("popupclose", () => { if (sintesi) sintesi.cancel(); });
+  mappa.on("popupclose", () => { giroDomanda++; if (sintesi) sintesi.cancel(); });
+  if (puoAscoltare && sintesi) $("riga-domanda").hidden = false;
+  $("domanda").value = domanda;
+  $("domanda").addEventListener("change", (e) => { domanda = e.target.value; salvaPref("domanda", domanda); });
   if (!sintesi) { $("riga-lettura").hidden = true; }
   $("lettura").value = letturaAttiva ? "1" : "0";
   $("lettura").addEventListener("change", (e) => {

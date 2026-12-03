@@ -1,6 +1,6 @@
 // Distributori – service worker: rende l'app installabile e apribile offline.
 // Cambia il nome della cache a ogni aggiornamento: così l'iPhone capisce che c'è una versione nuova.
-const CACHE = "distributori-22";
+const CACHE = "distributori-23";
 const FILE = ["./", "index.html", "style.css", "qui-tema.css", "config.js", "core.js", "app.js", "installa.js", "bussola.js", "favicon-64.png", "apple-touch-icon.png", "icon-192.png", "logo-qui-distributori-scuro.png", "logo-qui-distributori-chiaro.png", "icon-512.png", "icon-maskable-512.png", "manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {

@@ -20,12 +20,15 @@ final class WebAppViewController: UIViewController, WKNavigationDelegate, WKUIDe
     static let indirizzo = URL(string: "https://quivicino.github.io/Distributori/")!
 
     private var webView: WKWebView!
+    private let ascolto = AscoltoVocale()
 
     override func loadView() {
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
         // "QuiCar/" nello user agent: la web app capisce di essere dentro l'app e non propone di installarla.
         config.applicationNameForUserAgent = "Mobile/15E148 QuiCar/1.0"
+        // Risposta a voce a «Ti porto lì?» (la WebView non ha il riconoscimento vocale del browser).
+        config.userContentController.addScriptMessageHandler(ascolto, contentWorld: .page, name: "quiCarAscolta")
         webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = self
         webView.uiDelegate = self

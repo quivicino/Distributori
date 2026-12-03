@@ -23,6 +23,7 @@ import androidx.webkit.WebViewFeature
 class MainActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var voce: LetturaVocale
+    private lateinit var ascolto: AscoltoVocale
     private var giaConsentito = false
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -40,6 +41,9 @@ class MainActivity : Activity() {
         // Lettura vocale: la WebView non ha speechSynthesis, la diamo noi con la voce del telefono.
         voce = LetturaVocale(this)
         web.addJavascriptInterface(voce, LetturaVocale.NOME)
+        // Risposta a voce a «Ti porto lì?»: la WebView non ha il riconoscimento vocale del browser.
+        ascolto = AscoltoVocale(this, web)
+        web.addJavascriptInterface(ascolto, AscoltoVocale.NOME)
         val scriptPrimaDellaPagina = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
         if (scriptPrimaDellaPagina) {
             WebViewCompat.addDocumentStartJavaScript(web, LetturaVocale.SCRIPT, setOf("https://quivicino.github.io"))
@@ -89,6 +93,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         voce.chiudi()
+        ascolto.chiudi()
         web.destroy()
         super.onDestroy()
     }
