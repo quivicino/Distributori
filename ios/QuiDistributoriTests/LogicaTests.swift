@@ -88,7 +88,66 @@ final class LogicaTests: XCTestCase {
         XCTAssertEqual(Logica.piuVicino(servito)?.id, "1001", "conta solo chi ha il prezzo")
         let pref = Preferenze(carburante: .benzina, modo: .selfService, raggioMetri: 10_000)
         let frase = Logica.fraseComando(try XCTUnwrap(Logica.piuEconomico(lista)), preferenze: pref, piuVicino: false)
-        XCTAssertTrue(frase.hasPrefix("Il più economico è Distributore della Stazione, Corso Francia 10, Torino (TO): benzina self 1,749 euro al litro, a "), frase)
+        XCTAssertTrue(frase.hasPrefix("Il più economico. Distributore della Stazione. Corso Francia 10, Torino (TO). Benzina self: 1,749 euro al litro. Tra i più economici in zona."), frase)
         XCTAssertNil(Logica.piuVicino([]))
+    }
+
+    /// Stesso testo del riquadro della web app (popupDistributore in app.js).
+    func testVoceRiquadro() throws {
+        let t = try JSONDecoder().decode(Tessera.self, from: tessera)
+        let oggi = Logica.data("2026-11-16T12:00")!
+        let lista = Logica.classifica(Logica.prepara(t.d, lat: 45.07, lon: 7.66, raggio: 10_000, carburante: .benzina, modo: .selfService), oggi: oggi)
+        let pref = Preferenze(carburante: .benzina, modo: .selfService, raggioMetri: 10_000)
+        let a12 = try XCTUnwrap(lista.first { $0.id == "A12" })
+        XCTAssertEqual(Logica.voceRiquadro(a12, preferenze: pref, oggi: oggi),
+                       "Distributore della Stazione. Corso Francia 10, Torino (TO). Benzina self: 1,749 euro al litro. " +
+                       "Tra i più economici in zona. Attenzione: prezzo non aggiornato da 12 giorni. \(Logica.distanzaParlata(a12.distanza)).")
+        XCTAssertTrue(Logica.voceRiquadro(a12, preferenze: pref, km: 3.4, oggi: oggi).hasSuffix(" dalla strada, al chilometro 3 del percorso."))
+        XCTAssertEqual(Logica.distanzaParlata(234), "230 metri")
+        XCTAssertEqual(Logica.distanzaParlata(2345), "2,3 chilometri")
+    }
+
+    /// Come la web app: i prezzi più vecchi di 10 giorni vanno in fondo; GPL e metano ripiegano sul servito.
+    func testPrezziVecchiEGpl() throws {
+        let t = try JSONDecoder().decode(Tessera.self, from: tessera)
+        let oggi = Logica.data("2026-11-16T12:00")!
+        let lista = Logica.classifica(Logica.prepara(t.d, lat: 45.07, lon: 7.66, raggio: 10_000, carburante: .benzina, modo: .selfService), oggi: oggi)
+        XCTAssertEqual(Logica.ordinaPerPrezzo(lista, oggi: oggi).map(\.id), ["1001", "1003", "A12"])
+        XCTAssertEqual(Logica.piuEconomico(lista, oggi: oggi)?.id, "1001", "A12 costa meno ma il prezzo ha 12 giorni")
+        XCTAssertEqual(lista.first { $0.id == "A12" }?.fascia, .economico)
+
+        let gpl = try JSONDecoder().decode(Tessera.self, from: """
+        {"d":[{"i":1,"b":"Eni","la":45.07,"lo":7.66,"f":[["L","",0.709,0,"2026-11-15T08:00"]]},
+              {"i":2,"b":"Q8","la":45.07,"lo":7.661,"f":[["B","",1.8,1,"2026-11-15T08:00"]]}]}
+        """.data(using: .utf8)!)
+        let conGpl = Logica.prepara(gpl.d, lat: 45.07, lon: 7.66, raggio: 5_000, carburante: .gpl, modo: .selfService)
+        XCTAssertEqual(conGpl.map(\.id), ["1"], "chi non vende GPL non compare")
+        XCTAssertEqual(conGpl.first?.prezzo, 0.709)
+        XCTAssertEqual(conGpl.first?.prezzoSelf, false)
+        XCTAssertTrue(Logica.voceRiquadro(conGpl[0], preferenze: Preferenze(carburante: .gpl, modo: .selfService, raggioMetri: 5_000), oggi: oggi)
+            .contains("GPL servito: 0,709 euro al litro."))
+    }
+
+    /// Lo stesso link di linkNavigazione e linkTappa in app.js.
+    func testLinkNavigatore() {
+        XCTAssertEqual(Navigazione.linkGoogle(distributore: "45.1,7.6", arrivo: nil).absoluteString,
+                       "https://www.google.com/maps/dir/?api=1&destination=45.1,7.6&travelmode=driving&dir_action=navigate")
+        XCTAssertEqual(Navigazione.linkGoogle(distributore: "45.1,7.6", arrivo: "45.4,9.1").absoluteString,
+                       "https://www.google.com/maps/dir/?api=1&destination=45.4,9.1&waypoints=45.1,7.6&travelmode=driving&dir_action=navigate")
+    }
+
+    func testPercorso() throws {
+        let t = try JSONDecoder().decode(Tessera.self, from: tessera)
+        // Strada dritta da ovest a est lungo la latitudine 45.07, da Collegno a Torino
+        let perc = Percorso([.init(lat: 45.07, lon: 7.55), .init(lat: 45.07, lon: 7.70)])
+        XCTAssertEqual(perc.lunghezza, Logica.distanza(45.07, 7.55, 45.07, 7.70), accuracy: 0.001)
+        let v = try XCTUnwrap(perc.vicino(lat: 45.08, lon: 7.65, max: 2000))
+        XCTAssertEqual(v.dist, 1113, accuracy: 5, "1/100 di grado di latitudine")
+        XCTAssertNil(perc.vicino(lat: 45.08, lon: 7.65, max: 1000))
+        let lungo = perc.distributori(t.d, fascia: 1000, carburante: .benzina, modo: .selfService)
+        XCTAssertEqual(Set(lungo.map(\.d.id)), ["1001", "1003"], "A12 è a 1,1 km dalla strada, Milano lontanissima")
+        let q8 = try XCTUnwrap(lungo.first { $0.d.id == "1003" })
+        XCTAssertEqual(q8.km, Logica.distanza(45.07, 7.55, 45.07, 7.57) / 1000, accuracy: 0.05)
+        XCTAssertFalse(perc.tessere(fascia: 1000, passo: 0.25).isEmpty)
     }
 }

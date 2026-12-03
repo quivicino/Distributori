@@ -4,6 +4,10 @@
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>it</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Per rispondere a voce alla domanda «Ti porto lì?».</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Per capire se rispondi «sì» alla domanda «Ti porto lì?».</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

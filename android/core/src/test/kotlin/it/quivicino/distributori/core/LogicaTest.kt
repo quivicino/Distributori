@@ -55,6 +55,21 @@ class LogicaTest {
     }
 
     @Test
+    fun prezziVecchiInFondoEGplAlServito() {
+        // Il 16/11 il prezzo di A12 (4/11) ha più di 10 giorni: va dopo gli altri anche se costa meno, come nella web app
+        val oggi = LocalDate.of(2026, 11, 16)
+        val lista = Logica.classifica(Logica.prepara(impianti, 45.07, 7.66, 10_000.0, Carburante.BENZINA, Modo.SELF), oggi)
+        assertEquals(listOf("1001", "1003", "A12"), Logica.ordinaPerPrezzo(lista, oggi).map { it.id })
+        // GPL: chi non lo vende non compare; se manca il self si usa il servito
+        val gpl = LetturaDati.tessera("""{"d":[
+          {"i":1,"b":"Eni","la":45.07,"lo":7.66,"f":[["L","",0.709,0,"2026-11-15T08:00"]]},
+          {"i":2,"b":"Q8","la":45.07,"lo":7.661,"f":[["B","",1.8,1,"2026-11-15T08:00"]]}]}""")
+        val conGpl = Logica.prepara(gpl, 45.07, 7.66, 5_000.0, Carburante.GPL, Modo.SELF)
+        assertEquals(listOf("1"), conGpl.map { it.id })
+        assertEquals(0.709, conGpl[0].prezzo)
+    }
+
+    @Test
     fun tessereNelRaggio() {
         assertEquals(listOf("t_180_30.json"), Logica.tessereNelRaggio(45.07, 7.66, 5_000.0, 0.25))
         assertEquals(

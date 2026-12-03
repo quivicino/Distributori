@@ -33,10 +33,16 @@ actor ArchivioPrezzi {
 
     /// Impianti delle tessere che coprono il cerchio (da filtrare poi con Logica.prepara).
     func impianti(lat: Double, lon: Double, raggio: Double, forza: Bool = false) async throws -> [Impianto] {
+        try await impianti(forza: forza) { passo in
+            Logica.tessereNelRaggio(lat: lat, lon: lon, raggio: raggio, passo: passo)
+        }
+    }
+
+    /// Impianti delle tessere scelte da `scegli`, che riceve il passo della griglia del sito.
+    func impianti(forza: Bool = false, scegli: (Double) -> [String]) async throws -> [Impianto] {
         let ind = try await leggiIndice(forza: forza)
         let esistenti = Set(ind.tessere ?? [])
-        let nomi = Logica.tessereNelRaggio(lat: lat, lon: lon, raggio: raggio, passo: ind.passo ?? 0.25)
-            .filter { esistenti.contains($0) }
+        let nomi = scegli(ind.passo ?? 0.25).filter { esistenti.contains($0) }
         let mancanti = nomi.filter { tessere[$0] == nil }
         if !mancanti.isEmpty {
             let scaricate = try await withThrowingTaskGroup(of: (String, [Impianto]).self) { gruppo in

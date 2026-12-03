@@ -23,6 +23,7 @@ import androidx.webkit.WebViewFeature
 class MainActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var voce: LetturaVocale
+    private lateinit var ascolto: AscoltoVocale
     private var giaConsentito = false
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -40,9 +41,16 @@ class MainActivity : Activity() {
         // Lettura vocale: la WebView non ha speechSynthesis, la diamo noi con la voce del telefono.
         voce = LetturaVocale(this)
         web.addJavascriptInterface(voce, LetturaVocale.NOME)
+        // Risposta a voce a «Ti porto lì?»: la WebView non ha il riconoscimento vocale del browser.
+        ascolto = AscoltoVocale(this, web)
+        web.addJavascriptInterface(ascolto, AscoltoVocale.NOME)
+        // Scelte della web app condivise con Android Auto (e viceversa).
+        web.addJavascriptInterface(PontePreferenze(this), PontePreferenze.NOME)
         val scriptPrimaDellaPagina = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
         if (scriptPrimaDellaPagina) {
             WebViewCompat.addDocumentStartJavaScript(web, LetturaVocale.SCRIPT, setOf("https://quivicino.github.io"))
+            val scelte = PontePreferenze.script(this)
+            if (scelte.isNotEmpty()) WebViewCompat.addDocumentStartJavaScript(web, scelte, setOf("https://quivicino.github.io"))
         }
         web.webChromeClient = object : WebChromeClient() {
             override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
@@ -89,6 +97,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         voce.chiudi()
+        ascolto.chiudi()
         web.destroy()
         super.onDestroy()
     }

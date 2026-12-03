@@ -20,12 +20,22 @@ final class WebAppViewController: UIViewController, WKNavigationDelegate, WKUIDe
     static let indirizzo = URL(string: "https://quivicino.github.io/Distributori/")!
 
     private var webView: WKWebView!
+    private let ascolto = AscoltoVocale()
+    private let preferenze = PontePreferenze()
 
     override func loadView() {
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
         // "QuiCar/" nello user agent: la web app capisce di essere dentro l'app e non propone di installarla.
         config.applicationNameForUserAgent = "Mobile/15E148 QuiCar/1.0"
+        // Risposta a voce a «Ti porto lì?» (la WebView non ha il riconoscimento vocale del browser).
+        config.userContentController.addScriptMessageHandler(ascolto, contentWorld: .page, name: "quiCarAscolta")
+        // Scelte dell'app (carburante, modo, raggio, pausa, percorso) condivise con Siri, Comandi Rapidi e CarPlay.
+        config.userContentController.add(preferenze, name: "quiCarPreferenze")
+        let script = Preferenze.scriptPerWebApp
+        if !script.isEmpty {
+            config.userContentController.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
         webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = self
         webView.uiDelegate = self
@@ -50,7 +60,7 @@ final class WebAppViewController: UIViewController, WKNavigationDelegate, WKUIDe
         } else if navigationAction.targetFrame?.isMainFrame == false {
             decisionHandler(.allow)   // iframe e risorse della pagina
         } else {
-            UIApplication.shared.open(url)
+            apriFuori(url)
             decisionHandler(.cancel)
         }
     }
@@ -58,8 +68,15 @@ final class WebAppViewController: UIViewController, WKNavigationDelegate, WKUIDe
     // target="_blank": apre fuori dall'app.
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        if let url = navigationAction.request.url { UIApplication.shared.open(url) }
+        if let url = navigationAction.request.url { apriFuori(url) }
         return nil
+    }
+
+    /// «Portami qui» e «Fermati qui e prosegui» passano dallo stesso codice di Siri (Navigazione.apri);
+    /// gli altri link si aprono nell'app giusta o in Safari.
+    private func apriFuori(_ url: URL) {
+        if Navigazione.apriLinkWebApp(url) { return }
+        UIApplication.shared.open(url)
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
@@ -78,5 +95,12 @@ final class WebAppViewController: UIViewController, WKNavigationDelegate, WKUIDe
         <p><a href="\(Self.indirizzo.absoluteString)">Riprova</a></p></body>
         """
         webView.loadHTMLString(html, baseURL: nil)
+    }
+}
+
+/// Riceve dalla web app le scelte salvate nel suo localStorage (vedi Preferenze.daWebApp).
+final class PontePreferenze: NSObject, WKScriptMessageHandler {
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        if let dati = message.body as? [String: Any] { Preferenze.daWebApp(dati) }
     }
 }
