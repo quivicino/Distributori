@@ -110,8 +110,11 @@ struct DistributoreSulPercorso: AppIntent {
     /// Si apre l'app: sullo schermo si vede il percorso con i distributori, come con il pulsante Percorso.
     static var openAppWhenRun = true
 
-    @Parameter(title: "Destinazione")
-    var destinazione: String?
+    /// Obbligatoria: se manca, Siri (o Comandi Rapidi) chiede «Dove vai?» prima di aprire l'app.
+    /// Chiederla dentro perform, con l'app che si apre e la voce dell'app che parla, faceva ripetere
+    /// la domanda e Siri prendeva la risposta come una nuova richiesta (la scheda di Mappe «Milano, Italia»).
+    @Parameter(title: "Destinazione", requestValueDialog: IntentDialog("Dove vai?"))
+    var destinazione: String
 
     @Parameter(title: "Carburante")
     var carburante: CarburanteComando?
@@ -136,13 +139,7 @@ struct DistributoreSulPercorso: AppIntent {
     init(leggi: Bool) { self.leggi = leggi }
 
     func perform() async throws -> some IntentResult & ProvidesDialog & ReturnsValue<String> & OpensIntent {
-        var dove = (destinazione ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        if dove.isEmpty {
-            if leggi { await VoceComandi.condivisa.leggi("Dove vai?") }
-            let risposta: String? = try await $destinazione.requestValue(IntentDialog(stringLiteral: "Dove vai?"))
-            dove = (risposta ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            await VoceComandi.condivisa.ferma()
-        }
+        let dove = destinazione.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !dove.isEmpty else { throw ErroreComando(messaggio: "Non ho capito dove vai.") }
         let trovato = try await RicercaComando.sulPercorso(verso: dove, carburante: carburante?.carburante,
                                                            fascia: fascia?.metri ?? Preferenze.fasciaPercorso)
