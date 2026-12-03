@@ -46,7 +46,7 @@ final class AscoltoVocale: NSObject, WKScriptMessageHandlerWithReply {
     }
 
     private func ascolta(_ fine: @escaping (String) -> Void) {
-        finisci()   // un ascolto alla volta
+        chiudi()   // un ascolto alla volta
         guard let riconoscitore = SFSpeechRecognizer(locale: Locale(identifier: "it-IT")), riconoscitore.isAvailable else {
             return fine("")
         }
@@ -54,8 +54,11 @@ final class AscoltoVocale: NSObject, WKScriptMessageHandlerWithReply {
         let motore = AVAudioEngine()
         let richiesta = SFSpeechAudioBufferRecognitionRequest()
         richiesta.shouldReportPartialResults = true
+        // Le risposte brevi («sì», «no») si perdono facilmente: le suggeriamo al riconoscitore
+        richiesta.contextualStrings = ["sì", "si", "no", "certo", "ok", "vai", "portami"]
+        richiesta.taskHint = .confirmation
         do {
-            try sessione.setCategory(.playAndRecord, mode: .measurement, options: [.duckOthers, .defaultToSpeaker])
+            try sessione.setCategory(.playAndRecord, mode: .default, options: [.duckOthers, .defaultToSpeaker])
             try sessione.setActive(true)
             let ingresso = motore.inputNode
             ingresso.installTap(onBus: 0, bufferSize: 1024, format: ingresso.outputFormat(forBus: 0)) { buffer, _ in
@@ -72,38 +75,62 @@ final class AscoltoVocale: NSObject, WKScriptMessageHandlerWithReply {
         self.ultimo = ""
         compito = riconoscitore.recognitionTask(with: richiesta) { [weak self] risultato, errore in
             DispatchQueue.main.async {
-                guard let self else { return }
+                guard let self, self.richiesta === richiesta || self.inChiusura === richiesta else { return }
                 if let risultato {
                     self.ultimo = risultato.bestTranscription.formattedString
+                    if risultato.isFinal { return self.consegna() }
                     // appena hai detto qualcosa, si chiude dopo un attimo di silenzio
-                    self.programmaFine(dopo: risultato.isFinal ? 0 : 1.2)
+                    self.programmaFine(dopo: 1.2)
                 }
-                if errore != nil { self.finisci() }
+                if errore != nil { self.consegna() }
             }
         }
-        programmaFine(dopo: 6)   // nessuna risposta: si smette di ascoltare
+        programmaFine(dopo: 8)   // nessuna risposta: si smette di ascoltare
     }
+
+    private var inChiusura: SFSpeechAudioBufferRecognitionRequest?
 
     private func programmaFine(dopo secondi: TimeInterval) {
         timerFine?.invalidate()
-        timerFine = Timer.scheduledTimer(withTimeInterval: secondi, repeats: false) { [weak self] _ in self?.finisci() }
+        timerFine = Timer.scheduledTimer(withTimeInterval: secondi, repeats: false) { [weak self] _ in self?.smettiDiAscoltare() }
     }
 
-    private func finisci() {
+    /// Spegne il microfono ma lascia al riconoscitore un secondo e mezzo per dare il risultato finale:
+    /// con una parola corta come «sì» spesso arriva solo adesso (prima si buttava via e la risposta era vuota).
+    private func smettiDiAscoltare() {
         timerFine?.invalidate()
-        timerFine = nil
+        guard let richiesta else { return consegna() }
+        spegniMicrofono()
+        richiesta.endAudio()
+        inChiusura = richiesta
+        self.richiesta = nil
+        timerFine = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: false) { [weak self] _ in self?.consegna() }
+    }
+
+    private func spegniMicrofono() {
         if let motore {
             motore.stop()
             motore.inputNode.removeTap(onBus: 0)
         }
+        motore = nil
+    }
+
+    /// Consegna quello che ha sentito e libera tutto.
+    private func consegna() {
+        timerFine?.invalidate()
+        timerFine = nil
+        spegniMicrofono()
         richiesta?.endAudio()
         compito?.cancel()
-        motore = nil
         richiesta = nil
+        inChiusura = nil
         compito = nil
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         let r = risposta
         risposta = nil
         r?(ultimo)
     }
+
+    /// Interrompe un ascolto ancora in corso (ne sta partendo un altro).
+    private func chiudi() { if risposta != nil || compito != nil { consegna() } }
 }
