@@ -75,10 +75,11 @@ struct Percorso {
         var visti = Set<String>()
         var out: [(Distributore, Double)] = []
         for imp in lista where !visti.contains(imp.id) {
-            guard let v = vicino(lat: imp.lat, lon: imp.lon, max: fascia) else { continue }
+            guard let v = vicino(lat: imp.lat, lon: imp.lon, max: fascia), Logica.daMostrare(imp, carburante) else { continue }
             visti.insert(imp.id)
             let p = Logica.prezzo(di: imp, carburante: carburante, modo: modo)
-            out.append((Distributore(impianto: imp, distanza: v.dist, prezzo: p?.prezzo, dataPrezzo: p?.data, fascia: .nd), v.lungo / 1000))
+            out.append((Distributore(impianto: imp, distanza: v.dist, prezzo: p?.prezzo, dataPrezzo: p?.data, fascia: .nd,
+                                     prezzoSelf: p?.isSelf), v.lungo / 1000))
         }
         let classificati = Logica.classifica(out.map(\.0))
         return zip(classificati, out).map { ($0, $1.1) }
@@ -86,13 +87,9 @@ struct Percorso {
 }
 
 extension Logica {
-    /// Frase letta da Siri per il distributore sul percorso.
-    static func fraseSulPercorso(_ d: Distributore, km: Double, verso: String, preferenze: Preferenze) -> String {
-        let unita = preferenze.carburante.unita == "kg" ? "al chilo" : "al litro"
-        var frase = "Verso \(verso), il più economico sulla strada è \(titolo(d.impianto)), \(indirizzo(d.impianto)): "
-        frase += "\(preferenze.descrizione.lowercased()) \(formattaPrezzo(d.prezzo)) euro \(unita), "
-        frase += "a \(formattaDistanza(d.distanza)) dalla strada, al chilometro \(Int(km.rounded()))."
-        if let g = giorniDa(d.dataPrezzo), g >= 3 { frase += " Il prezzo è di \(g) giorni fa." }
-        return frase
+    /// Frase per il distributore sul percorso: la stessa del pulsante «Prezzo più basso» della web app
+    /// con un percorso impostato ("Verso X, il più economico sulla strada." e poi il testo del riquadro).
+    static func fraseSulPercorso(_ d: Distributore, km: Double, verso: String, preferenze: Preferenze, oggi: Date = Date()) -> String {
+        "Verso \(verso), il più economico sulla strada. " + voceRiquadro(d, preferenze: preferenze, km: km, oggi: oggi)
     }
 }

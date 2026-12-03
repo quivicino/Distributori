@@ -49,7 +49,19 @@ object Logica {
     fun prezzoDi(imp: Impianto, carburante: Carburante, modo: Modo): VocePrezzo? {
         val vuoleSelf = modo != Modo.SERVITO
         return imp.prezzi.firstOrNull { it.categoria == carburante.codice && it.isSelf == vuoleSelf }
+            // GPL e metano si fanno quasi sempre al servito: se manca il prezzo nel modo scelto, usa l'altro
+            ?: if (carburante == Carburante.GPL || carburante == Carburante.METANO)
+                imp.prezzi.firstOrNull { it.categoria == carburante.codice } else null
     }
+
+    /** true se il distributore ha almeno un prezzo per quel carburante (self o servito). */
+    fun vende(imp: Impianto, carburante: Carburante): Boolean = imp.prezzi.any { it.categoria == carburante.codice }
+
+    /** Un prezzo più vecchio di questi giorni va sempre in fondo alle classifiche (config.js giorniInFondo). */
+    const val GIORNI_IN_FONDO = 10
+
+    fun inFondo(d: Distributore, oggi: LocalDate = LocalDate.now(ROMA)): Boolean =
+        giorniDa(d.dataPrezzo, oggi)?.let { it > GIORNI_IN_FONDO } ?: false
 
     fun tabellaPrezzi(imp: Impianto): List<RigaPrezzi> {
         val righe = LinkedHashMap<String, RigaPrezzi>()
@@ -77,15 +89,22 @@ object Logica {
         val out = lista.mapNotNull { imp ->
             val dist = distanza(lat, lon, imp.lat, imp.lon)
             if (dist > raggio) return@mapNotNull null
+            // Chi non comunica prezzi di GPL o metano non li vende: non lo mostriamo
+            if ((carburante == Carburante.GPL || carburante == Carburante.METANO) && !vende(imp, carburante)) return@mapNotNull null
             val p = prezzoDi(imp, carburante, modo)
             Distributore(imp, dist, p?.prezzo, p?.data)
         }
         return classifica(out)
     }
 
-    /** "economico" il terzo più basso, "caro" il terzo più alto, "medio" il resto, "nd" senza prezzo. */
-    fun classifica(lista: List<Distributore>): List<Distributore> {
-        val prezzi = lista.mapNotNull { it.prezzo }.sorted()
+    /**
+     * "economico" il terzo più basso, "caro" il terzo più alto, "medio" il resto, "nd" senza prezzo.
+     * Le soglie si calcolano sui prezzi recenti: quelli più vecchi di [GIORNI_IN_FONDO] giorni non le spostano.
+     */
+    fun classifica(lista: List<Distributore>, oggi: LocalDate = LocalDate.now(ROMA)): List<Distributore> {
+        val tutti = lista.filter { it.prezzo != null }
+        val recenti = tutti.filter { !inFondo(it, oggi) }
+        val prezzi = (recenti.ifEmpty { tutti }).mapNotNull { it.prezzo }.sorted()
         val n = prezzi.size
         if (n == 0) return lista
         val minimo = prezzi.first()
@@ -95,7 +114,7 @@ object Logica {
         return lista.map { d ->
             val p = d.prezzo ?: return@map d
             val fascia = when {
-                massimo - minimo < 0.0005 -> Fascia.ECONOMICO
+                massimo - minimo < 0.0005 -> if (p <= minimo + 0.0005) Fascia.ECONOMICO else Fascia.CARO
                 p <= soglia1 -> Fascia.ECONOMICO
                 p >= soglia2 && p > soglia1 -> Fascia.CARO
                 else -> Fascia.MEDIO
@@ -104,9 +123,13 @@ object Logica {
         }
     }
 
-    /** Prima i distributori con prezzo, dal più economico; a parità di prezzo il più vicino. */
-    fun ordinaPerPrezzo(lista: List<Distributore>): List<Distributore> =
-        lista.sortedWith(compareBy<Distributore>({ it.prezzo == null }, { it.prezzo ?: 0.0 }, { it.distanza }))
+    /**
+     * Come l'elenco della web app ordinato per prezzo: prima i prezzi recenti dal più economico,
+     * poi quelli più vecchi di [GIORNI_IN_FONDO] giorni, in fondo chi non ha il prezzo; a parità il più vicino.
+     * Il primo è quello del pulsante «Prezzo più basso».
+     */
+    fun ordinaPerPrezzo(lista: List<Distributore>, oggi: LocalDate = LocalDate.now(ROMA)): List<Distributore> =
+        lista.sortedWith(compareBy<Distributore>({ it.prezzo == null }, { inFondo(it, oggi) }, { it.prezzo ?: 0.0 }, { it.distanza }))
 
     /** Nomi delle tessere del sito che coprono il cerchio di ricerca. */
     fun tessereNelRaggio(lat: Double, lon: Double, raggio: Double, passo: Double): List<String> {

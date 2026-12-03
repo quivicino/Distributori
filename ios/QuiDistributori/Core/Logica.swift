@@ -32,7 +32,35 @@ enum Logica {
 
     static func prezzo(di impianto: Impianto, carburante: Carburante, modo: Modo) -> VocePrezzo? {
         let vuoleSelf = modo != .servito
-        return impianto.prezzi.first { $0.categoria == carburante.rawValue && $0.isSelf == vuoleSelf }
+        if let v = impianto.prezzi.first(where: { $0.categoria == carburante.rawValue && $0.isSelf == vuoleSelf }) { return v }
+        // GPL e metano si fanno quasi sempre al servito: se manca il prezzo nel modo scelto, usa l'altro
+        guard carburante == .gpl || carburante == .metano else { return nil }
+        return impianto.prezzi.first { $0.categoria == carburante.rawValue }
+    }
+
+    /// true se il distributore ha almeno un prezzo per quel carburante (self o servito).
+    static func vende(_ impianto: Impianto, _ carburante: Carburante) -> Bool {
+        impianto.prezzi.contains { $0.categoria == carburante.rawValue }
+    }
+
+    /// Chi non comunica prezzi di GPL o metano non li vende: non lo mostriamo (come core.js).
+    static func daMostrare(_ impianto: Impianto, _ carburante: Carburante) -> Bool {
+        (carburante != .gpl && carburante != .metano) || vende(impianto, carburante)
+    }
+
+    /// Un prezzo più vecchio di questi giorni va sempre in fondo alle classifiche (config.js giorniInFondo).
+    static let giorniInFondo = 10
+    /// Un prezzo non aggiornato da più di questi giorni viene segnalato (config.js giorniPrezzoVecchio).
+    static let giorniPrezzoVecchio = 7
+
+    static func inFondo(_ d: Distributore, oggi: Date = Date()) -> Bool {
+        guard let g = giorniDa(d.dataPrezzo, oggi: oggi) else { return false }
+        return g > giorniInFondo
+    }
+
+    static func vecchio(_ d: Distributore, oggi: Date = Date()) -> Bool {
+        guard let g = giorniDa(d.dataPrezzo, oggi: oggi) else { return false }
+        return g > giorniPrezzoVecchio
     }
 
     static func tabellaPrezzi(_ impianto: Impianto) -> [RigaPrezzi] {
@@ -63,16 +91,19 @@ enum Logica {
         var out: [Distributore] = []
         for imp in lista {
             let dist = distanza(lat, lon, imp.lat, imp.lon)
-            if dist > raggio { continue }
+            if dist > raggio || !daMostrare(imp, carburante) { continue }
             let p = prezzo(di: imp, carburante: carburante, modo: modo)
-            out.append(Distributore(impianto: imp, distanza: dist, prezzo: p?.prezzo, dataPrezzo: p?.data, fascia: .nd))
+            out.append(Distributore(impianto: imp, distanza: dist, prezzo: p?.prezzo, dataPrezzo: p?.data, fascia: .nd, prezzoSelf: p?.isSelf))
         }
         return classifica(out)
     }
 
     /// "economico" il terzo più basso, "caro" il terzo più alto, "medio" il resto, "nd" senza prezzo.
-    static func classifica(_ lista: [Distributore]) -> [Distributore] {
-        let prezzi = lista.compactMap(\.prezzo).sorted()
+    /// Le soglie si calcolano sui prezzi recenti: quelli più vecchi di `giorniInFondo` giorni non le spostano.
+    static func classifica(_ lista: [Distributore], oggi: Date = Date()) -> [Distributore] {
+        let tutti = lista.filter { $0.prezzo != nil }
+        let recenti = tutti.filter { !inFondo($0, oggi: oggi) }
+        let prezzi = (recenti.isEmpty ? tutti : recenti).compactMap(\.prezzo).sorted()
         let n = prezzi.count
         guard n > 0 else { return lista }
         let minimo = prezzi[0], massimo = prezzi[n - 1]
@@ -81,7 +112,7 @@ enum Logica {
         return lista.map { d in
             var d = d
             guard let p = d.prezzo else { return d }
-            if massimo - minimo < 0.0005 { d.fascia = .economico }
+            if massimo - minimo < 0.0005 { d.fascia = p <= minimo + 0.0005 ? .economico : .caro }
             else if p <= soglia1 { d.fascia = .economico }
             else if p >= soglia2 && p > soglia1 { d.fascia = .caro }
             else { d.fascia = .medio }
@@ -89,34 +120,78 @@ enum Logica {
         }
     }
 
-    // MARK: Comandi Rapidi e Siri
+    // MARK: Pulsanti, Siri e Comandi Rapidi (stesse regole della web app)
 
-    /// Il più economico tra quelli con prezzo; a parità di prezzo il più vicino.
-    static func piuEconomico(_ lista: [Distributore]) -> Distributore? {
-        ordinaPerPrezzo(lista).first { $0.prezzo != nil }
+    /// Solo i prezzi recenti, se ce ne sono; altrimenti tutti quelli con prezzo (come conPrezzoRecente in app.js).
+    static func conPrezzoRecente(_ lista: [Distributore], oggi: Date = Date()) -> [Distributore] {
+        let tutti = lista.filter { $0.prezzo != nil }
+        let recenti = tutti.filter { !inFondo($0, oggi: oggi) }
+        return recenti.isEmpty ? tutti : recenti
     }
 
-    /// Il più vicino tra quelli che hanno il prezzo del carburante scelto.
-    static func piuVicino(_ lista: [Distributore]) -> Distributore? {
-        lista.filter { $0.prezzo != nil }.min { $0.distanza < $1.distanza }
+    /// Pulsante «Prezzo più basso»: il più economico tra i prezzi recenti; a parità di prezzo il più vicino
+    /// (sul percorso: il più vicino alla strada).
+    static func piuEconomico(_ lista: [Distributore], oggi: Date = Date()) -> Distributore? {
+        conPrezzoRecente(lista, oggi: oggi).min { a, b in a.prezzo! != b.prezzo! ? a.prezzo! < b.prezzo! : a.distanza < b.distanza }
     }
 
-    /// Frase letta da Siri, per esempio
-    /// "Il più economico è Eni, Via Roma 1, Torino (TO): benzina self 1,789 euro al litro, a 2,3 km."
-    static func fraseComando(_ d: Distributore, preferenze: Preferenze, piuVicino: Bool) -> String {
-        let chi = piuVicino ? "Il più vicino" : "Il più economico"
-        let unita = preferenze.carburante.unita == "kg" ? "al chilo" : "al litro"
-        var frase = "\(chi) è \(titolo(d.impianto)), \(indirizzo(d.impianto)): \(preferenze.descrizione.lowercased()) "
-        frase += "\(formattaPrezzo(d.prezzo)) euro \(unita), a \(formattaDistanza(d.distanza))."
-        if let g = giorniDa(d.dataPrezzo), g >= 3 { frase += " Il prezzo è di \(g) giorni fa." }
-        return frase
+    /// Pulsante «Il più vicino»: il più vicino tra quelli con il prezzo recente del carburante scelto.
+    static func piuVicino(_ lista: [Distributore], oggi: Date = Date()) -> Distributore? {
+        conPrezzoRecente(lista, oggi: oggi).min { $0.distanza < $1.distanza }
     }
 
-    /// Prima i distributori con prezzo, dal più economico; a parità di prezzo il più vicino.
-    static func ordinaPerPrezzo(_ lista: [Distributore]) -> [Distributore] {
+    /// Distanza detta a voce, come distanzaParlata in app.js: "430 metri", "2,3 chilometri".
+    static func distanzaParlata(_ m: Double) -> String {
+        if m < 1000 { return "\(Int((m / 10).rounded()) * 10) metri" }
+        return String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), m / 1000)
+            .replacingOccurrences(of: ".", with: ",") + " chilometri"
+    }
+
+    /// Il testo letto all'apertura del riquadro del distributore: identico a quello di popupDistributore in app.js.
+    /// `km` è il chilometro del percorso, se il distributore è lungo una strada.
+    static func voceRiquadro(_ d: Distributore, preferenze: Preferenze, km: Double? = nil, oggi: Date = Date()) -> String {
+        var voce = [titolo(d.impianto) + ".", indirizzo(d.impianto) + "."]
+        var modoTesto = preferenze.modo == .servito ? "servito" : "self"
+        let nome = preferenze.carburante.nome
+        if let p = d.prezzo {
+            if let s = d.prezzoSelf { modoTesto = s ? "self" : "servito" }
+            voce.append("\(nome) \(modoTesto): \(formattaPrezzo(p)) euro al \(preferenze.carburante.unita == "kg" ? "chilo" : "litro").")
+            if d.fascia == .economico { voce.append("Tra i più economici in zona.") }
+            else if d.fascia == .caro { voce.append("Tra i più cari in zona.") }
+            if vecchio(d, oggi: oggi), let g = giorniDa(d.dataPrezzo, oggi: oggi) {
+                voce.append("Attenzione: prezzo non aggiornato da \(g) giorni.")
+            }
+        } else {
+            voce.append("Nessun prezzo \(modoTesto) per \(nome.lowercased()).")
+        }
+        if let km {
+            voce.append(distanzaParlata(d.distanza) + " dalla strada, al chilometro \(Int(km.rounded())) del percorso.")
+        } else {
+            voce.append(distanzaParlata(d.distanza) + ".")
+        }
+        return voce.joined(separator: " ")
+    }
+
+    /// Frase letta dopo i pulsanti e da Siri: "Il più economico." + il testo del riquadro, come nella web app.
+    static func fraseComando(_ d: Distributore, preferenze: Preferenze, piuVicino: Bool, oggi: Date = Date()) -> String {
+        (piuVicino ? introVicino : introEconomico) + " " + voceRiquadro(d, preferenze: preferenze, oggi: oggi)
+    }
+    static let introEconomico = "Il più economico."
+    static let introVicino = "Il più vicino."
+    static let domanda = "Ti porto lì?"
+    static let domandaTappa = "Ti porto lì e poi a destinazione?"
+    static let risposta = "Ti porto lì."
+    static let rispostaTappa = "Ti porto lì e poi a destinazione."
+
+    /// Come l'elenco della web app ordinato per prezzo: prima i prezzi recenti dal più economico, poi quelli
+    /// più vecchi di `giorniInFondo` giorni, in fondo chi non ha il prezzo; a parità di prezzo il più vicino.
+    static func ordinaPerPrezzo(_ lista: [Distributore], oggi: Date = Date()) -> [Distributore] {
         lista.sorted { a, b in
             switch (a.prezzo, b.prezzo) {
-            case let (pa?, pb?): return pa != pb ? pa < pb : a.distanza < b.distanza
+            case let (pa?, pb?):
+                let fa = inFondo(a, oggi: oggi), fb = inFondo(b, oggi: oggi)
+                if fa != fb { return !fa }
+                return pa != pb ? pa < pb : a.distanza < b.distanza
             case (.some, .none): return true
             case (.none, .some): return false
             case (.none, .none): return a.distanza < b.distanza

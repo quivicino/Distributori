@@ -53,8 +53,9 @@ struct DistributorePiuEconomico: AppIntent {
     var leggi: Bool
 
     /// Tempo per guardare lo schermo tra la lettura del distributore e la domanda "Ti porto lì?".
-    @Parameter(title: "Pausa prima della domanda (secondi)", default: 3, inclusiveRange: (0, 30))
-    var pausa: Int
+    /// Vuoto: la stessa pausa scelta nell'app (menu «Ti porto lì?»).
+    @Parameter(title: "Pausa prima della domanda (secondi)", description: "Vuoto: la pausa scelta nell'app Qui Car")
+    var pausa: Int?
 
     @Parameter(title: "Navigatore", default: .automatico)
     var navigatore: NavigatoreComando
@@ -64,7 +65,7 @@ struct DistributorePiuEconomico: AppIntent {
     init(leggi: Bool) { self.leggi = leggi }
 
     func perform() async throws -> some IntentResult & ProvidesDialog & ReturnsValue<String> & OpensIntent {
-        try await RicercaComando.trovaEPorta(carburante: carburante?.carburante, piuVicino: false, leggi: leggi, pausa: pausa, navigatore: navigatore) { dialogo in
+        try await RicercaComando.trovaEPorta(carburante: carburante?.carburante, piuVicino: false, leggi: leggi, pausa: RicercaComando.pausa(pausa), navigatore: navigatore) { dialogo in
             try await requestConfirmation(result: .result(dialog: dialogo), confirmationActionName: .go)
         }
     }
@@ -83,8 +84,9 @@ struct DistributorePiuVicino: AppIntent {
     var leggi: Bool
 
     /// Tempo per guardare lo schermo tra la lettura del distributore e la domanda "Ti porto lì?".
-    @Parameter(title: "Pausa prima della domanda (secondi)", default: 3, inclusiveRange: (0, 30))
-    var pausa: Int
+    /// Vuoto: la stessa pausa scelta nell'app (menu «Ti porto lì?»).
+    @Parameter(title: "Pausa prima della domanda (secondi)", description: "Vuoto: la pausa scelta nell'app Qui Car")
+    var pausa: Int?
 
     @Parameter(title: "Navigatore", default: .automatico)
     var navigatore: NavigatoreComando
@@ -94,7 +96,7 @@ struct DistributorePiuVicino: AppIntent {
     init(leggi: Bool) { self.leggi = leggi }
 
     func perform() async throws -> some IntentResult & ProvidesDialog & ReturnsValue<String> & OpensIntent {
-        try await RicercaComando.trovaEPorta(carburante: carburante?.carburante, piuVicino: true, leggi: leggi, pausa: pausa, navigatore: navigatore) { dialogo in
+        try await RicercaComando.trovaEPorta(carburante: carburante?.carburante, piuVicino: true, leggi: leggi, pausa: RicercaComando.pausa(pausa), navigatore: navigatore) { dialogo in
             try await requestConfirmation(result: .result(dialog: dialogo), confirmationActionName: .go)
         }
     }
@@ -112,15 +114,17 @@ struct DistributoreSulPercorso: AppIntent {
     @Parameter(title: "Carburante")
     var carburante: CarburanteComando?
 
-    @Parameter(title: "Distanza massima dalla strada", default: .unKm)
-    var fascia: FasciaComando
+    /// Vuoto: la distanza scelta nel modulo Percorso dell'app.
+    @Parameter(title: "Distanza massima dalla strada", description: "Vuoto: quella scelta nel Percorso dell'app Qui Car")
+    var fascia: FasciaComando?
 
     @Parameter(title: "Leggi ad alta voce", default: true)
     var leggi: Bool
 
     /// Tempo per guardare lo schermo tra la lettura del distributore e la domanda "Ti porto lì?".
-    @Parameter(title: "Pausa prima della domanda (secondi)", default: 3, inclusiveRange: (0, 30))
-    var pausa: Int
+    /// Vuoto: la stessa pausa scelta nell'app (menu «Ti porto lì?»).
+    @Parameter(title: "Pausa prima della domanda (secondi)", description: "Vuoto: la pausa scelta nell'app Qui Car")
+    var pausa: Int?
 
     @Parameter(title: "Navigatore", default: .automatico)
     var navigatore: NavigatoreComando
@@ -138,9 +142,10 @@ struct DistributoreSulPercorso: AppIntent {
             await VoceComandi.condivisa.ferma()
         }
         guard !dove.isEmpty else { throw ErroreComando(messaggio: "Non ho capito dove vai.") }
-        let trovato = try await RicercaComando.sulPercorso(verso: dove, carburante: carburante?.carburante, fascia: fascia.metri)
-        let domanda = trovato.frase + " Ti porto lì e poi a destinazione?"
-        if leggi { await VoceComandi.condivisa.leggi(trovato.frase, poi: "Ti porto lì e poi a destinazione?", dopo: pausa) }
+        let trovato = try await RicercaComando.sulPercorso(verso: dove, carburante: carburante?.carburante,
+                                                           fascia: fascia?.metri ?? Preferenze.fasciaPercorso)
+        let domanda = trovato.frase + " " + Logica.domandaTappa
+        if leggi { await VoceComandi.condivisa.leggi(trovato.frase, poi: Logica.domandaTappa, dopo: RicercaComando.pausa(pausa)) }
         do {
             try await requestConfirmation(result: .result(dialog: IntentDialog(stringLiteral: domanda)), confirmationActionName: .go)
         } catch {
@@ -151,7 +156,7 @@ struct DistributoreSulPercorso: AppIntent {
         let nav = NavigaAlDistributore(latitudine: trovato.d.impianto.lat, longitudine: trovato.d.impianto.lon,
                                        navigatore: navigatore, arrivo: trovato.arrivo)
         return .result(value: trovato.frase, opensIntent: nav,
-                       dialog: IntentDialog(stringLiteral: "Ti porto da \(Logica.titolo(trovato.d.impianto)) e poi a \(trovato.nomeArrivo)."))
+                       dialog: IntentDialog(stringLiteral: Logica.rispostaTappa))
     }
 }
 
@@ -204,6 +209,16 @@ struct NavigaAlDistributore: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
+        await Navigazione.apri(latitudine: latitudine, longitudine: longitudine, arrivo: arrivo, navigatore: navigatore)
+        return .result()
+    }
+}
+
+/// Apre il navigatore. È lo stesso codice per Siri e Comandi Rapidi (NavigaAlDistributore) e per i pulsanti
+/// «Portami qui» e «Fermati qui e prosegui» della web app nell'iPhone (WebAppViewController).
+enum Navigazione {
+    @MainActor
+    static func apri(latitudine: Double, longitudine: Double, arrivo: String?, navigatore: NavigatoreComando) async {
         let coordinate = "\(latitudine),\(longitudine)"
         let haGoogle = UIApplication.shared.canOpenURL(URL(string: "comgooglemaps://")!)
         if navigatore != .mappe && haGoogle {
@@ -211,17 +226,42 @@ struct NavigaAlDistributore: AppIntent {
             // posizione attuale, senza dover toccare "Avvia". Lo schema comgooglemaps:// apre
             // solo l'anteprima del percorso, quindi resta come riserva.
             // Con una destinazione finale il distributore diventa una tappa (waypoints), come nella web app.
-            let percorso = arrivo.map { "destination=\($0)&waypoints=\(coordinate)" } ?? "destination=\(coordinate)"
-            let naviga = URL(string: "https://www.google.com/maps/dir/?api=1&\(percorso)&travelmode=driving&dir_action=navigate")!
-            if await UIApplication.shared.open(naviga, options: [.universalLinksOnly: true]) { return .result() }
+            if await UIApplication.shared.open(linkGoogle(distributore: coordinate, arrivo: arrivo), options: [.universalLinksOnly: true]) { return }
             await UIApplication.shared.open(URL(string: "comgooglemaps://?daddr=\(coordinate)&directionsmode=driving")!)
-            return .result()
+            return
+        }
+        if navigatore == .googleMaps {
+            // Google Maps scelto ma non installato: si apre nel browser
+            await UIApplication.shared.open(linkGoogle(distributore: coordinate, arrivo: arrivo))
+            return
         }
         // Mappe di Apple: si va al distributore (Mappe non accetta tappe da un'altra app).
-        let arrivo = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: latitudine, longitude: longitudine)))
-        arrivo.name = "Distributore"
-        arrivo.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDriving])
-        return .result()
+        let punto = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: latitudine, longitude: longitudine)))
+        punto.name = "Distributore"
+        punto.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDriving])
+    }
+
+    /// Lo stesso link di linkNavigazione e linkTappa in app.js.
+    static func linkGoogle(distributore: String, arrivo: String?) -> URL {
+        let percorso = arrivo.map { "destination=\($0)&waypoints=\(distributore)" } ?? "destination=\(distributore)"
+        return URL(string: "https://www.google.com/maps/dir/?api=1&\(percorso)&travelmode=driving&dir_action=navigate")!
+    }
+
+    /// Riconosce un link del navigatore della web app e lo apre con `apri`. Restituisce false se non lo è.
+    @MainActor
+    static func apriLinkWebApp(_ url: URL) -> Bool {
+        guard url.host?.hasSuffix("google.com") == true, url.path.hasPrefix("/maps/dir"),
+              let voci = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems else { return false }
+        func valore(_ nome: String) -> String? { voci.first { $0.name == nome }?.value }
+        func punto(_ s: String?) -> (Double, Double)? {
+            let p = (s ?? "").split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+            return p.count == 2 ? (p[0], p[1]) : nil
+        }
+        guard let destinazione = valore("destination") else { return false }
+        let tappa = valore("waypoints")
+        guard let distributore = punto(tappa ?? destinazione) else { return false }
+        Task { await apri(latitudine: distributore.0, longitudine: distributore.1, arrivo: tappa == nil ? nil : destinazione, navigatore: .automatico) }
+        return true
     }
 }
 
@@ -267,6 +307,9 @@ struct ErroreComando: Error, CustomLocalizedStringResourceConvertible {
 }
 
 enum RicercaComando {
+    /// Pausa del comando: quella indicata, oppure quella scelta nell'app; tra 0 e 30 secondi.
+    static func pausa(_ indicata: Int?) -> Int { min(max(indicata ?? Preferenze.pausaDomanda, 0), 30) }
+
     /// Trova il distributore, chiede "Ti porto lì?" con `chiedi` e, se la risposta è sì,
     /// passa a NavigaAlDistributore. Se la risposta è no, `chiedi` lancia un errore e Siri si ferma.
     static func trovaEPorta(
@@ -274,8 +317,8 @@ enum RicercaComando {
         chiedi: (IntentDialog) async throws -> Void
     ) async throws -> some IntentResult & ProvidesDialog & ReturnsValue<String> & OpensIntent {
         let (d, frase) = try await cerca(carburante: carburante, piuVicino: piuVicino)
-        let domanda = frase + " Ti porto lì?"
-        if leggi { await VoceComandi.condivisa.leggi(frase, poi: "Ti porto lì?", dopo: pausa) }
+        let domanda = frase + " " + Logica.domanda
+        if leggi { await VoceComandi.condivisa.leggi(frase, poi: Logica.domanda, dopo: pausa) }
         do {
             try await chiedi(IntentDialog(stringLiteral: domanda))
         } catch {
@@ -284,7 +327,7 @@ enum RicercaComando {
         }
         await VoceComandi.condivisa.ferma()
         let nav = NavigaAlDistributore(latitudine: d.impianto.lat, longitudine: d.impianto.lon, navigatore: navigatore)
-        return .result(value: frase, opensIntent: nav, dialog: IntentDialog(stringLiteral: "Ti porto da \(Logica.titolo(d.impianto))."))
+        return .result(value: frase, opensIntent: nav, dialog: IntentDialog(stringLiteral: Logica.risposta))
     }
 
     struct SulPercorso {
@@ -317,6 +360,7 @@ enum RicercaComando {
         richiesta.source = MKMapItem(placemark: MKPlacemark(coordinate: qui.coordinate))
         richiesta.destination = MKMapItem(placemark: MKPlacemark(coordinate: arrivo.coordinate))
         richiesta.transportType = .automobile
+        if Preferenze.evitaAutostrade { richiesta.highwayPreference = .avoid }   // come «Evita autostrade» nell'app
         let strada: MKRoute
         do {
             guard let r = try await MKDirections(request: richiesta).calculate().routes.first else { throw ErroreComando(messaggio: "") }
@@ -338,10 +382,8 @@ enum RicercaComando {
                 throw ErroreComando(messaggio: "Non riesco a scaricare i prezzi. Controlla la connessione a internet.")
             }
             let lungo = percorso.distributori(impianti, fascia: f, carburante: pref.carburante, modo: pref.modo)
-            let conPrezzo = lungo.filter { $0.d.prezzo != nil }
-            if let scelto = conPrezzo.min(by: { a, b in
-                a.d.prezzo! != b.d.prezzo! ? a.d.prezzo! < b.d.prezzo! : a.km < b.km
-            }) {
+            // Stessa scelta del pulsante «Prezzo più basso» con il percorso impostato
+            if let migliore = Logica.piuEconomico(lungo.map({ $0.d })), let scelto = lungo.first(where: { $0.d.id == migliore.id }) {
                 let frase = Logica.fraseSulPercorso(scelto.d, km: scelto.km, verso: nomeArrivo, preferenze: pref)
                 return SulPercorso(d: scelto.d, frase: frase,
                                    arrivo: "\(arrivo.coordinate.latitude),\(arrivo.coordinate.longitude)", nomeArrivo: nomeArrivo)

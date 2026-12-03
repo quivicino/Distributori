@@ -132,6 +132,8 @@ struct Distributore: Identifiable, Equatable {
     let prezzo: Double?
     let dataPrezzo: String?
     var fascia: Fascia
+    /// true se il prezzo è self, false se servito (GPL e metano ripiegano sul servito)
+    var prezzoSelf: Bool? = nil
 
     var id: String { impianto.id }
 }

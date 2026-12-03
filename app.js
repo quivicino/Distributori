@@ -8,7 +8,24 @@
   const $ = (id) => document.getElementById(id);
   const PREF = "distributori.";
   const leggiPref = (k, def) => { try { const v = localStorage.getItem(PREF + k); return v === null ? def : v; } catch (e) { return def; } };
-  const salvaPref = (k, v) => { try { localStorage.setItem(PREF + k, String(v)); } catch (e) { /* ignora */ } };
+  const salvaPref = (k, v) => {
+    try { localStorage.setItem(PREF + k, String(v)); } catch (e) { /* ignora */ }
+    if (k in PREF_APP) inviaPreferenzeApp();
+  };
+  // Nelle app Qui Car le scelte passano anche all'app: così Siri, Comandi Rapidi e CarPlay usano lo stesso
+  // carburante, modo, raggio, pausa prima di «Ti porto lì?» e percorso dei pulsanti.
+  const PREF_APP = { carburante: cfg.carburante || "B", modo: cfg.modo || "self", raggio: String(cfg.raggioMetri || 5000),
+    domanda: "3", percFascia: "1000", percEvita: "0" };
+  function inviaPreferenzeApp() {
+    const dati = {};
+    for (const k in PREF_APP) dati[k] = leggiPref(k, PREF_APP[k]);
+    try {
+      const h = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.quiCarPreferenze;
+      if (h) h.postMessage(dati);
+      else if (window.QuiCarPreferenze) window.QuiCarPreferenze.salva(JSON.stringify(dati));
+    } catch (e) { /* ignora */ }
+  }
+  inviaPreferenzeApp();
 
   const stato = {
     gps: null,          // ultima posizione GPS {lat, lon, acc}
@@ -92,11 +109,13 @@
   }
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const attr = (t) => String(t).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+  // dir_action=navigate: sul telefono Google Maps parte subito in navigazione, come con Siri.
+  // Stessi link di Navigazione.linkGoogle nell'app per iPhone.
   const linkNavigazione = (lat, lon) =>
-    `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}&travelmode=driving`;
+    `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}&travelmode=driving&dir_action=navigate`;
   // Navigatore verso l'arrivo del percorso con una sosta al distributore
   const linkTappa = (d, p) =>
-    `https://www.google.com/maps/dir/?api=1&destination=${p.arrivo[0]},${p.arrivo[1]}&waypoints=${d.la},${d.lo}&travelmode=driving`;
+    `https://www.google.com/maps/dir/?api=1&destination=${p.arrivo[0]},${p.arrivo[1]}&waypoints=${d.la},${d.lo}&travelmode=driving&dir_action=navigate`;
   const unita = () => DL.CARBURANTI[stato.carburante].unita;
   const nomeCarburante = () => DL.CARBURANTI[stato.carburante].nome;
 
@@ -435,8 +454,12 @@
     lista.slice(0, 200).forEach((d) => ol.appendChild(voceLista(d)));
   }
 
-  function mostra(d) {
+  let introVoce = "", timerIntro;
+  function mostra(d, intro) {
     if (!d) return;
+    introVoce = intro || "";
+    clearTimeout(timerIntro);
+    timerIntro = setTimeout(() => { introVoce = ""; }, 3000);
     stato.seguiGps = false;
     mappa.setView([d.la, d.lo], Math.max(mappa.getZoom(), 15));
     const m = markerPerId.get(d.id);
@@ -686,13 +709,19 @@
     } else toast("Posizione non ancora disponibile.");
   });
   $("btn-aggiorna").addEventListener("click", () => carica(true));
+  // Prima del testo del riquadro si dice perché è stato scelto: le stesse frasi di Siri e Comandi Rapidi
+  // (Logica.fraseComando e fraseSulPercorso nell'app per iPhone).
+  const nomeBreve = (t) => String(t || "").split(",")[0].trim();
   $("btn-economico").addEventListener("click", () => {
     const d = piuEconomico();
-    if (d) mostra(d); else toast("Nessun prezzo disponibile in questo raggio.");
+    const p = stato.percorso;
+    if (d) mostra(d, p ? `Verso ${nomeBreve(p.a)}, il più economico sulla strada.` : "Il più economico.");
+    else toast("Nessun prezzo disponibile in questo raggio.");
   });
   $("btn-vicino").addEventListener("click", () => {
     const d = piuVicino();
-    if (d) mostra(d); else toast("Nessun distributore con prezzo in questo raggio.");
+    if (d) mostra(d, stato.percorso ? "Il prossimo sulla strada." : "Il più vicino.");
+    else toast("Nessun distributore con prezzo in questo raggio.");
   });
 
   $("raggio").value = String(stato.raggio);
@@ -867,16 +896,21 @@
     const w = window.open(url, "_blank", "noopener");
     if (!w) location.href = url;
   }
+  // Stesse frasi di Siri e Comandi Rapidi (Logica.domanda… nell'app per iPhone)
   function chiediSePortare(pop, giro) {
-    const link = pop.querySelector(".pop-tappa") || pop.querySelector(".pop-vai");
+    const tappa = pop.querySelector(".pop-tappa");
+    const link = tappa || pop.querySelector(".pop-vai");
     if (!link || domanda === "no" || !puoAscoltare || giro !== giroDomanda) return;
     setTimeout(() => {
       if (giro !== giroDomanda) return;
-      leggi("Ti porto lì?", async () => {
+      leggi(tappa ? "Ti porto lì e poi a destinazione?" : "Ti porto lì?", async () => {
         if (giro !== giroDomanda) return;
         const risposta = await ascolta();
         if (giro !== giroDomanda) return;
-        if (RISPOSTA_SI.test(risposta)) { leggi("Ti porto lì."); apriNavigatore(link.href); }
+        if (RISPOSTA_SI.test(risposta)) {
+          leggi(tappa ? "Ti porto lì e poi a destinazione." : "Ti porto lì.");
+          apriNavigatore(link.href);
+        }
       });
     }, (+domanda || 0) * 1000);
   }
@@ -885,7 +919,9 @@
     if (!letturaAttiva) return;
     const el = e.popup.getElement && e.popup.getElement();
     const pop = el ? el.querySelector(".pop") : null;
-    if (pop) leggi(pop.dataset.voce, () => chiediSePortare(pop, giro));
+    const intro = introVoce;
+    introVoce = "";
+    if (pop) leggi((intro ? intro + " " : "") + pop.dataset.voce, () => chiediSePortare(pop, giro));
   });
   mappa.on("popupclose", () => { giroDomanda++; if (sintesi) sintesi.cancel(); });
   if (puoAscoltare && sintesi) $("riga-domanda").hidden = false;
