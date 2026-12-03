@@ -52,6 +52,10 @@ struct DistributorePiuEconomico: AppIntent {
     @Parameter(title: "Leggi ad alta voce", default: true)
     var leggi: Bool
 
+    /// Tempo per guardare lo schermo tra la lettura del distributore e la domanda "Ti porto lì?".
+    @Parameter(title: "Pausa prima della domanda (secondi)", default: 3, inclusiveRange: (0, 30))
+    var pausa: Int
+
     @Parameter(title: "Navigatore", default: .automatico)
     var navigatore: NavigatoreComando
 
@@ -60,7 +64,7 @@ struct DistributorePiuEconomico: AppIntent {
     init(leggi: Bool) { self.leggi = leggi }
 
     func perform() async throws -> some IntentResult & ProvidesDialog & ReturnsValue<String> & OpensIntent {
-        try await RicercaComando.trovaEPorta(carburante: carburante?.carburante, piuVicino: false, leggi: leggi, navigatore: navigatore) { dialogo in
+        try await RicercaComando.trovaEPorta(carburante: carburante?.carburante, piuVicino: false, leggi: leggi, pausa: pausa, navigatore: navigatore) { dialogo in
             try await requestConfirmation(result: .result(dialog: dialogo), confirmationActionName: .go)
         }
     }
@@ -78,6 +82,10 @@ struct DistributorePiuVicino: AppIntent {
     @Parameter(title: "Leggi ad alta voce", default: true)
     var leggi: Bool
 
+    /// Tempo per guardare lo schermo tra la lettura del distributore e la domanda "Ti porto lì?".
+    @Parameter(title: "Pausa prima della domanda (secondi)", default: 3, inclusiveRange: (0, 30))
+    var pausa: Int
+
     @Parameter(title: "Navigatore", default: .automatico)
     var navigatore: NavigatoreComando
 
@@ -86,7 +94,7 @@ struct DistributorePiuVicino: AppIntent {
     init(leggi: Bool) { self.leggi = leggi }
 
     func perform() async throws -> some IntentResult & ProvidesDialog & ReturnsValue<String> & OpensIntent {
-        try await RicercaComando.trovaEPorta(carburante: carburante?.carburante, piuVicino: true, leggi: leggi, navigatore: navigatore) { dialogo in
+        try await RicercaComando.trovaEPorta(carburante: carburante?.carburante, piuVicino: true, leggi: leggi, pausa: pausa, navigatore: navigatore) { dialogo in
             try await requestConfirmation(result: .result(dialog: dialogo), confirmationActionName: .go)
         }
     }
@@ -110,6 +118,10 @@ struct DistributoreSulPercorso: AppIntent {
     @Parameter(title: "Leggi ad alta voce", default: true)
     var leggi: Bool
 
+    /// Tempo per guardare lo schermo tra la lettura del distributore e la domanda "Ti porto lì?".
+    @Parameter(title: "Pausa prima della domanda (secondi)", default: 3, inclusiveRange: (0, 30))
+    var pausa: Int
+
     @Parameter(title: "Navigatore", default: .automatico)
     var navigatore: NavigatoreComando
 
@@ -128,7 +140,7 @@ struct DistributoreSulPercorso: AppIntent {
         guard !dove.isEmpty else { throw ErroreComando(messaggio: "Non ho capito dove vai.") }
         let trovato = try await RicercaComando.sulPercorso(verso: dove, carburante: carburante?.carburante, fascia: fascia.metri)
         let domanda = trovato.frase + " Ti porto lì e poi a destinazione?"
-        if leggi { await VoceComandi.condivisa.leggi(domanda) }
+        if leggi { await VoceComandi.condivisa.leggi(trovato.frase, poi: "Ti porto lì e poi a destinazione?", dopo: pausa) }
         do {
             try await requestConfirmation(result: .result(dialog: IntentDialog(stringLiteral: domanda)), confirmationActionName: .go)
         } catch {
@@ -258,12 +270,12 @@ enum RicercaComando {
     /// Trova il distributore, chiede "Ti porto lì?" con `chiedi` e, se la risposta è sì,
     /// passa a NavigaAlDistributore. Se la risposta è no, `chiedi` lancia un errore e Siri si ferma.
     static func trovaEPorta(
-        carburante: Carburante?, piuVicino: Bool, leggi: Bool, navigatore: NavigatoreComando,
+        carburante: Carburante?, piuVicino: Bool, leggi: Bool, pausa: Int, navigatore: NavigatoreComando,
         chiedi: (IntentDialog) async throws -> Void
     ) async throws -> some IntentResult & ProvidesDialog & ReturnsValue<String> & OpensIntent {
         let (d, frase) = try await cerca(carburante: carburante, piuVicino: piuVicino)
         let domanda = frase + " Ti porto lì?"
-        if leggi { await VoceComandi.condivisa.leggi(domanda) }
+        if leggi { await VoceComandi.condivisa.leggi(frase, poi: "Ti porto lì?", dopo: pausa) }
         do {
             try await chiedi(IntentDialog(stringLiteral: domanda))
         } catch {
@@ -426,14 +438,28 @@ final class VoceComandi: NSObject, AVSpeechSynthesizerDelegate {
         sintesi.delegate = self
     }
 
-    func leggi(_ testo: String) {
+    private var ultima: AVSpeechUtterance?
+
+    func leggi(_ testo: String) { leggi(testo, poi: nil, dopo: 0) }
+
+    /// Legge `testo` e, dopo `dopo` secondi di silenzio, `poi` (per esempio la domanda "Ti porto lì?").
+    func leggi(_ testo: String, poi: String?, dopo pausa: Int) {
         let sessione = AVAudioSession.sharedInstance()
         try? sessione.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers, .interruptSpokenAudioAndMixWithOthers])
         try? sessione.setActive(true)
-        let frase = AVSpeechUtterance(string: testo)
-        frase.voice = Self.voceItaliana()
         sintesi.stopSpeaking(at: .immediate)
+        let voce = Self.voceItaliana()
+        let frase = AVSpeechUtterance(string: testo)
+        frase.voice = voce
         sintesi.speak(frase)
+        ultima = frase
+        if let poi {
+            let domanda = AVSpeechUtterance(string: poi)
+            domanda.voice = voce
+            domanda.preUtteranceDelay = TimeInterval(max(0, pausa))
+            sintesi.speak(domanda)
+            ultima = domanda
+        }
     }
 
     /// Interrompe la lettura (per esempio se hai già toccato Vai) e ridà l'audio alle altre app.
@@ -447,7 +473,9 @@ final class VoceComandi: NSObject, AVSpeechSynthesizerDelegate {
     }
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        Task { @MainActor in self.rilasciaAudio() }
+        Task { @MainActor in
+            if utterance === self.ultima { self.rilasciaAudio() }
+        }
     }
 
     private static func voceItaliana() -> AVSpeechSynthesisVoice? {
