@@ -140,6 +140,17 @@ enum Logica {
         conPrezzoRecente(lista, oggi: oggi).min { $0.distanza < $1.distanza }
     }
 
+    /// Prezzo detto a voce, come prezzoParlato in app.js: «1 virgola 789», così la voce dice
+    /// «uno virgola settecentottantanove» e non «uno virgola sette otto nove».
+    static func prezzoParlato(_ p: Double) -> String {
+        let testo = String(format: "%.3f", locale: Locale(identifier: "en_US_POSIX"), p)
+        let parti = testo.split(separator: ".").map(String.init)
+        let intero = parti[0], dec = Array(parti.count > 1 ? parti[1] : "000")
+        let resto = String(String(dec).drop(while: { $0 == "0" }))
+        if resto.isEmpty { return "\(intero) virgola zero" }
+        return "\(intero) virgola " + String(repeating: "zero ", count: dec.count - resto.count) + resto
+    }
+
     /// Distanza detta a voce, come distanzaParlata in app.js: "430 metri", "2,3 chilometri".
     static func distanzaParlata(_ m: Double) -> String {
         if m < 1000 { return "\(Int((m / 10).rounded()) * 10) metri" }
@@ -155,7 +166,7 @@ enum Logica {
         let nome = preferenze.carburante.nome
         if let p = d.prezzo {
             if let s = d.prezzoSelf { modoTesto = s ? "self" : "servito" }
-            voce.append("\(nome) \(modoTesto): \(formattaPrezzo(p)) euro al \(preferenze.carburante.unita == "kg" ? "chilo" : "litro").")
+            voce.append("\(nome) \(modoTesto): \(prezzoParlato(p)) euro al \(preferenze.carburante.unita == "kg" ? "chilo" : "litro").")
             if d.fascia == .economico { voce.append("Tra i più economici in zona.") }
             else if d.fascia == .caro { voce.append("Tra i più cari in zona.") }
             if vecchio(d, oggi: oggi), let g = giorniDa(d.dataPrezzo, oggi: oggi) {
