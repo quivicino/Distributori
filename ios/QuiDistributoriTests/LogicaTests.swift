@@ -88,7 +88,7 @@ final class LogicaTests: XCTestCase {
         XCTAssertEqual(Logica.piuVicino(servito)?.id, "1001", "conta solo chi ha il prezzo")
         let pref = Preferenze(carburante: .benzina, modo: .selfService, raggioMetri: 10_000)
         let frase = Logica.fraseComando(try XCTUnwrap(Logica.piuEconomico(lista)), preferenze: pref, piuVicino: false)
-        XCTAssertTrue(frase.hasPrefix("Il più economico. Distributore della Stazione. Corso Francia 10, Torino (TO). Benzina self: 1,749 euro al litro. Tra i più economici in zona."), frase)
+        XCTAssertTrue(frase.hasPrefix("Il più economico. Distributore della Stazione. Corso Francia 10, Torino (TO). Benzina self: 1 virgola 749 euro al litro. Tra i più economici in zona."), frase)
         XCTAssertNil(Logica.piuVicino([]))
     }
 
@@ -100,10 +100,14 @@ final class LogicaTests: XCTestCase {
         let pref = Preferenze(carburante: .benzina, modo: .selfService, raggioMetri: 10_000)
         let a12 = try XCTUnwrap(lista.first { $0.id == "A12" })
         XCTAssertEqual(Logica.voceRiquadro(a12, preferenze: pref, oggi: oggi),
-                       "Distributore della Stazione. Corso Francia 10, Torino (TO). Benzina self: 1,749 euro al litro. " +
+                       "Distributore della Stazione. Corso Francia 10, Torino (TO). Benzina self: 1 virgola 749 euro al litro. " +
                        "Tra i più economici in zona. Attenzione: prezzo non aggiornato da 12 giorni. \(Logica.distanzaParlata(a12.distanza)).")
         XCTAssertTrue(Logica.voceRiquadro(a12, preferenze: pref, km: 3.4, oggi: oggi).hasSuffix(" dalla strada, al chilometro 3 del percorso."))
         XCTAssertEqual(Logica.distanzaParlata(234), "230 metri")
+        XCTAssertEqual(Logica.prezzoParlato(1.789), "1 virgola 789")
+        XCTAssertEqual(Logica.prezzoParlato(1.059), "1 virgola zero 59")
+        XCTAssertEqual(Logica.prezzoParlato(1.005), "1 virgola zero zero 5")
+        XCTAssertEqual(Logica.prezzoParlato(2.0), "2 virgola zero")
         XCTAssertEqual(Logica.distanzaParlata(2345), "2,3 chilometri")
     }
 
@@ -125,7 +129,7 @@ final class LogicaTests: XCTestCase {
         XCTAssertEqual(conGpl.first?.prezzo, 0.709)
         XCTAssertEqual(conGpl.first?.prezzoSelf, false)
         XCTAssertTrue(Logica.voceRiquadro(conGpl[0], preferenze: Preferenze(carburante: .gpl, modo: .selfService, raggioMetri: 5_000), oggi: oggi)
-            .contains("GPL servito: 0,709 euro al litro."))
+            .contains("GPL servito: 0 virgola 709 euro al litro."))
     }
 
     func testRispostaSi() {
