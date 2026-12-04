@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <link rel="stylesheet" href="style.css?v=21">
   <link rel="stylesheet" href="qui-tema.css?v=1">
+  <script src="colori-notturni.js?v=1" data-chiave="distributori.notturni"></script>
 </head>
 <body>
   <div class="app">
@@ -181,6 +182,14 @@
           </select>
         </label>
 
+        <label class="auto" for="notturni">
+          <span>COLORI NOTTURNI</span>
+          <select id="notturni">
+            <option value="1" selected>Sì</option>
+            <option value="0">No</option>
+          </select>
+        </label>
+
         <label class="auto" for="lettura" id="riga-lettura">
           <span>LETTURA VOCALE</span>
           <select id="lettura">
@@ -282,7 +291,7 @@
 
         <section id="g-elenco">
           <h3>La pagina Elenco e le impostazioni</h3>
-          <p>In alto una riga dice cosa sta facendo l'app e di che giorno sono i prezzi. Le cinque impostazioni qui sotto stanno nel pulsante <b>IMPOSTAZIONI</b>: toccalo per aprirle o richiuderle.</p>
+          <p>In alto una riga dice cosa sta facendo l'app e di che giorno sono i prezzi. Le impostazioni qui sotto stanno nel pulsante <b>IMPOSTAZIONI</b>: toccalo per aprirle o richiuderle.</p>
           <dl class="g-def">
             <dt>PREZZO</dt>
             <dd><b>Self</b> o <b>Servito</b>: quale prezzo mostrare e confrontare.</dd>
@@ -295,6 +304,8 @@
             <dd>Un <b>bing</b> a ogni aggiornamento; <b>due note che scendono</b> se i prezzi non si possono scaricare.</dd>
             <dt>MAPPA</dt>
             <dd><b>Stradale</b> mostra la cartina di OpenStreetMap; <b>Stradale, nomi grandi</b> la stessa cartina con i nomi delle vie scritti il doppio più grandi (un po' meno nitida); <b>Satellite</b> le foto aeree con i nomi di strade e paesi.</dd>
+            <dt>COLORI NOTTURNI</dt>
+            <dd><b>Sì</b>: quando il telefono è in tema scuro anche l'app passa ai colori notturni. <b>No</b>: l'app resta sempre con i colori di giorno. Parte da Sì.</dd>
             <dt>LETTURA VOCALE</dt>
             <dd>Quando tocchi un segnaposto, l'app legge ad alta voce marchio, indirizzo, prezzo e distanza. L'app usa da sola la voce italiana più naturale installata sul telefono. Per averne una migliore sull'iPhone vai in <b>Impostazioni › Accessibilità › Contenuto letto › Voci › Italiano</b>, tocca <b>Alice</b> o <b>Federica</b> e scarica la versione <b>Premium</b> (o <b>Migliorata</b>), poi chiudi e riapri l'app.</dd>
             <dt>TI PORTO LÌ?</dt>
@@ -366,7 +377,7 @@
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="config.js?v=26"></script>
+  <script src="config.js?v=27"></script>
   <script src="core.js?v=26"></script>
   <script src="app.js?v=26"></script>
   <script src="installa.js?v=26"></script>
