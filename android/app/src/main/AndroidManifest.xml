@@ -35,13 +35,14 @@
             android:name="androidx.car.app.minCarApiLevel"
             android:value="1" />
 
-        <!-- Schermate per l'auto, categoria "Carburante" -->
+        <!-- Schermate per l'auto, categoria "Punti di interesse" (POI): Google la usa per le app che
+             trovano distributori, parcheggi e colonnine di ricarica, cioè le tre sezioni di Qui Car. -->
         <service
             android:name=".auto.DistributoriCarAppService"
             android:exported="true">
             <intent-filter>
                 <action android:name="androidx.car.app.CarAppService" />
-                <category android:name="androidx.car.app.category.FUEL" />
+                <category android:name="androidx.car.app.category.POI" />
             </intent-filter>
         </service>
 

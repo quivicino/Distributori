@@ -2,7 +2,7 @@ import CarPlay
 import CoreLocation
 import MapKit
 
-/// Le schermate di Qui-Distributori su CarPlay (categoria "Fueling").
+/// La sezione Distributori di Qui Car su CarPlay (si apre da «Cosa cerchi?», vedi SceltaCarPlay).
 ///
 /// Tre schede in basso:
 ///  1. Mappa: fino a 12 distributori con il prezzo (limite di Apple), colorati per fascia.
@@ -10,9 +10,11 @@ import MapKit
 ///  3. Carburante: carburante, self/servito e raggio di ricerca.
 /// Dai dettagli, "Naviga" apre Mappe sul cruscotto con il percorso.
 @MainActor
-final class InterfacciaCarPlay: NSObject, CPPointOfInterestTemplateDelegate {
+final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInterestTemplateDelegate {
     private let scena: CPTemplateApplicationScene
     private let controller: CPInterfaceController
+    /// Torna alla schermata «Cosa cerchi?» (pulsante in alto a sinistra).
+    var torna: (() -> Void)?
 
     private var mappa: CPPointOfInterestTemplate!
     private var elenco: CPListTemplate!
@@ -49,6 +51,7 @@ final class InterfacciaCarPlay: NSObject, CPPointOfInterestTemplateDelegate {
             Task { @MainActor in self?.tornaAllaPosizione() }
         }
         mappa.trailingNavigationBarButtons = [qui]
+        if let torna { mappa.leadingNavigationBarButtons = [SceltaCarPlay.pulsanteScelta(torna)] }
 
         elenco = CPListTemplate(title: "Più economici", sections: [])
         elenco.tabTitle = "Più economici"
@@ -59,9 +62,13 @@ final class InterfacciaCarPlay: NSObject, CPPointOfInterestTemplateDelegate {
         impostazioni.tabTitle = "Carburante"
         impostazioni.tabImage = UIImage(systemName: "fuelpump")
         aggiornaImpostazioni()
+        if let torna {
+            elenco.leadingNavigationBarButtons = [SceltaCarPlay.pulsanteScelta(torna)]
+            impostazioni.leadingNavigationBarButtons = [SceltaCarPlay.pulsanteScelta(torna)]
+        }
 
         let schede = CPTabBarTemplate(templates: [mappa, elenco, impostazioni])
-        controller.setRootTemplate(schede, animated: false, completion: nil)
+        controller.setRootTemplate(schede, animated: true, completion: nil)
 
         osservatore = Posizione.condivisa.osserva { [weak self] in self?.posizioneCambiata() }
         Posizione.condivisa.avvia()

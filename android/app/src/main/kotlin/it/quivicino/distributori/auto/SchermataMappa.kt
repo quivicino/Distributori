@@ -24,7 +24,7 @@ import it.quivicino.distributori.core.Distributore
 import it.quivicino.distributori.core.Logica
 
 /**
- * Prima schermata in auto: mappa con i distributori più economici vicini (numerati e colorati
+ * Sezione Distributori in auto (si apre da «Cosa cerchi?»): mappa con i distributori più economici vicini (numerati e colorati
  * per fascia di prezzo) e, accanto, il loro elenco con prezzo e distanza.
  * In alto: "Elenco" (tutti, ordinati per prezzo) e "Carburante" (scelte).
  */
@@ -118,7 +118,7 @@ class SchermataMappa(carContext: CarContext) : Screen(carContext), DefaultLifecy
     override fun onGetTemplate(): Template {
         val modello = PlaceListMapTemplate.Builder()
             .setTitle(pref.descrizione)
-            .setHeaderAction(Action.APP_ICON)
+            .setHeaderAction(Action.BACK)
             .setActionStrip(pulsanti())
         if (caricamento && messaggio == null) return modello.setLoading(true).build()
         if (posizione.autorizzata()) modello.setCurrentLocationEnabled(true)

@@ -7,7 +7,7 @@ import androidx.car.app.Screen
 import androidx.car.app.Session
 import androidx.car.app.validation.HostValidator
 
-/** Si attiva quando il telefono si collega ad Android Auto. */
+/** Si attiva quando il telefono si collega ad Android Auto. Parte sempre dalla schermata «Cosa cerchi?». */
 class DistributoriCarAppService : CarAppService() {
 
     override fun createHostValidator(): HostValidator =
@@ -21,6 +21,6 @@ class DistributoriCarAppService : CarAppService() {
         }
 
     override fun onCreateSession(): Session = object : Session() {
-        override fun onCreateScreen(intent: Intent): Screen = SchermataMappa(carContext)
+        override fun onCreateScreen(intent: Intent): Screen = SchermataScelta(carContext)
     }
 }

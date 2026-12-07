@@ -67,5 +67,9 @@ Con un Mac aggiornato (macOS 15 o successivo) si può anche aprire il progetto i
 - `QuiDistributori/Info.plist`: scene iPhone e CarPlay, testo della richiesta di posizione
 - `QuiDistributori/QuiDistributori.entitlements`: autorizzazione CarPlay *Fueling*
 - `QuiDistributori/Core/`: dati, logica, posizione, preferenze (condivise tra iPhone e CarPlay)
-- `QuiDistributori/CarPlay/`: schermate per l'auto
+- `QuiDistributori/CarPlay/`: schermate per l'auto: `SceltaCarPlay.swift` («Cosa cerchi?»), `InterfacciaCarPlay.swift`
+  (Distributori), `SezioneCarPlay.swift` (Parcheggi e Colonnine)
+- Le sezioni Parcheggi e Colonnine su CarPlay richiedono ad Apple anche le autorizzazioni *Parking* e *EV Charging*
+  (Fueling ed EV Charging si possono unire nella stessa app; per Parking va chiesto). Finché non arrivano, l'app firmata
+  ha solo *Fueling* e Apple potrebbe non accettare le altre due sezioni in auto.
 - `QuiDistributori/Telefono/`: avvio dell'app e web app sull'iPhone

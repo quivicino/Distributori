@@ -37,7 +37,7 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Serve per mostrarti i distributori più vicini, sull'iPhone e su CarPlay.</string>
+	<string>Serve per mostrarti distributori, parcheggi e colonnine di ricarica vicini, sull'iPhone e su CarPlay.</string>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UIRequiredDeviceCapabilities</key>
