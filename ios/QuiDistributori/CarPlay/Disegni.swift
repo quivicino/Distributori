@@ -18,12 +18,17 @@ enum Disegni {
     /// Segnaposto per la mappa: etichetta colorata con il prezzo (come nella web app) e,
     /// sotto, il punto esatto del distributore. "selezionato" aggiunge il bordo blu.
     static func spillo(prezzo: String, fascia: Fascia, selezionato: Bool = false) -> UIImage {
+        spillo(testo: prezzo, colore: colore(fascia), selezionato: selezionato)
+    }
+
+    /// Come sopra, con testo e colore qualsiasi (sezioni Parcheggi e Colonnine).
+    static func spillo(testo prezzo: String, colore riempimento: UIColor, selezionato: Bool = false) -> UIImage {
         let lato = latoSpillo
         return UIGraphicsImageRenderer(size: CGSize(width: lato, height: lato)).image { _ in
             // Etichetta con il prezzo, in alto
             let etichetta = CGRect(x: 1, y: 3, width: lato - 2, height: 21)
             let bordo = UIBezierPath(roundedRect: etichetta, cornerRadius: 6)
-            colore(fascia).setFill()
+            riempimento.setFill()
             bordo.fill()
             (selezionato ? UIColor.systemBlue : UIColor.white).setStroke()
             bordo.lineWidth = selezionato ? 2.5 : 1.5
@@ -43,17 +48,21 @@ enum Disegni {
             let punto = CGRect(x: lato / 2 - 5, y: 28, width: 10, height: 10)
             UIColor.white.setFill()
             UIBezierPath(ovalIn: punto).fill()
-            colore(fascia).setFill()
+            riempimento.setFill()
             UIBezierPath(ovalIn: punto.insetBy(dx: 2, dy: 2)).fill()
         }
     }
 
     /// Riquadro colorato con il prezzo, come le icone dell'elenco della web app.
     static func etichetta(_ testo: String, fascia: Fascia) -> UIImage {
+        etichetta(testo, colore: colore(fascia))
+    }
+
+    static func etichetta(_ testo: String, colore riempimento: UIColor) -> UIImage {
         let lato: CGFloat = 44
         return UIGraphicsImageRenderer(size: CGSize(width: lato, height: lato)).image { _ in
             let riquadro = CGRect(x: 0, y: 8, width: lato, height: lato - 16)
-            colore(fascia).setFill()
+            riempimento.setFill()
             UIBezierPath(roundedRect: riquadro, cornerRadius: 6).fill()
             let stile = NSMutableParagraphStyle()
             stile.alignment = .center
