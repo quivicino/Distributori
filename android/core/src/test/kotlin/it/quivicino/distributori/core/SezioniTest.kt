@@ -90,7 +90,7 @@ class SezioniTest {
         assertEquals("A pagamento · 120 posti · multipiano", Parcheggi.riassunto(p[0]))
         assertEquals(Tariffa.GRATUITO, p[1].tariffa)
         assertTrue(p[1].capienzaStimata)
-        assertEquals("Area di sosta", Parcheggi.titolo(p[1]))
+        assertEquals("Parcheggio", Parcheggi.titolo(p[1]))
         assertEquals(listOf("way/2"), Parcheggi.filtra(p, FiltroParcheggi.GRATUITI).map { it.id })
         assertEquals(listOf("node/1"), Parcheggi.filtra(p, FiltroParcheggi.COPERTI).map { it.id })
     }

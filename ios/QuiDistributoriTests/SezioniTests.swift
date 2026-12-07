@@ -65,7 +65,7 @@ final class SezioniTests: XCTestCase {
         XCTAssertEqual(Parcheggi.riassunto(p[0]), "A pagamento · 120 posti · multipiano")
         XCTAssertEqual(p[1].tariffa, .gratuito)
         XCTAssertTrue(p[1].capienzaStimata)
-        XCTAssertEqual(Parcheggi.titolo(p[1]), "Area di sosta")
+        XCTAssertEqual(Parcheggi.titolo(p[1]), "Parcheggio")
         XCTAssertEqual(Parcheggi.filtra(p, .gratuiti).map(\.id), ["way/2"])
         XCTAssertEqual(Parcheggi.filtra(p, .coperti).map(\.id), ["node/1"])
         XCTAssertEqual(Parcheggi.tariffa(["fee": "Mo-Fr 08:00-19:00"]), .pagamento)
