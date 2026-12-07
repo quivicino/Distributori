@@ -1,6 +1,9 @@
 package it.quivicino.distributori.auto
 
+import android.content.Intent
+import android.net.Uri
 import androidx.car.app.CarContext
+import androidx.car.app.CarToast
 import androidx.car.app.constraints.ConstraintManager
 import androidx.car.app.model.CarColor
 import androidx.car.app.model.CarIcon
@@ -31,5 +34,14 @@ object Aspetto {
             6
         }
 
-    fun km(metri: Double): String = "${(metri / 1000).toInt()} km"
+    fun km(metri: Double): String = if (metri < 1000) "${metri.toInt()} m" else "${(metri / 1000).toInt()} km"
+
+    /** Apre il navigatore dell'auto (Google Maps, Waze…) con il percorso verso il punto. */
+    fun naviga(ctx: CarContext, lat: Double, lon: Double) {
+        try {
+            ctx.startCarApp(Intent(CarContext.ACTION_NAVIGATE, Uri.parse("geo:$lat,$lon")))
+        } catch (e: Exception) {
+            CarToast.makeText(ctx, "Nessun navigatore disponibile", CarToast.LENGTH_LONG).show()
+        }
+    }
 }
