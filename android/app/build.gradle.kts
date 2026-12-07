@@ -5,20 +5,38 @@ plugins {
 
 android {
     namespace = "it.quivicino.distributori"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "it.quivicino.distributori"
         minSdk = 26
-        targetSdk = 35
+        // Il Play Store chiede almeno Android 16 (API 36) per le app nuove
+        targetSdk = 36
         // Il workflow di GitHub passa il numero dell'esecuzione: ogni build ha un numero nuovo.
         versionCode = (System.getenv("NUMERO_BUILD") ?: "1").toInt()
         versionName = "1.0"
     }
 
+    // Firma per il Play Store ("chiave di caricamento"). Il workflow di GitHub crea il file
+    // dai secret QUICAR_UPLOAD_KEYSTORE_BASE64 e QUICAR_UPLOAD_KEYSTORE_PASSWORD.
+    // Senza secret (per esempio nelle PR) il pacchetto .aab viene compilato senza firma.
+    val fileChiave = System.getenv("QUICAR_UPLOAD_KEYSTORE")?.let { file(it) }?.takeIf { it.exists() }
+    val passwordChiave = System.getenv("QUICAR_UPLOAD_KEYSTORE_PASSWORD")
+    signingConfigs {
+        if (fileChiave != null && !passwordChiave.isNullOrEmpty()) {
+            create("playStore") {
+                storeFile = fileChiave
+                storePassword = passwordChiave
+                keyAlias = "upload"
+                keyPassword = passwordChiave
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfigs.findByName("playStore")?.let { signingConfig = it }
         }
     }
 

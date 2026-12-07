@@ -46,15 +46,27 @@ bisogna disinstallare quella vecchia.
 Senza auto si può provare sul PC con il **Desktop Head Unit** di Google, che fa parte di
 Android Studio (*SDK Manager › SDK Tools › Android Auto Desktop Head Unit Emulator*).
 
-## Pubblicarla su Google Play (più avanti)
+## Google Play (test interno)
 
-1. Account **Google Play Console**: 25 $ una volta sola (https://play.google.com/console).
-   Va intestato alla stessa persona o società scelta per Apple.
-2. Crea una chiave di firma per il caricamento (*upload key*) e mettila nei secret del
-   repository. La prepariamo insieme quando serve.
-3. Si aggiunge un workflow che produce il pacchetto firmato `.aab`. Il primo caricamento su Play
-   Console si fa a mano, in un test chiuso.
-4. Google controlla le app per l'auto prima di approvarle (regole di qualità per Android Auto).
+Android Auto può non mostrare le app installate dal file APK, anche con *Origini sconosciute*
+attiva. Con il **test interno** del Play Store l'app si installa dal Play Store solo sui telefoni
+dei tester scelti, senza pubblicarla per tutti.
+
+- Firma: chiave di caricamento (*upload key*) nei secret del repository
+  `QUICAR_UPLOAD_KEYSTORE_BASE64` (file .jks in base64) e `QUICAR_UPLOAD_KEYSTORE_PASSWORD`
+  (password del file e della chiave, alias `upload`). Google firma poi l'app con la sua chiave
+  (*Firma dell'app di Google Play*); se la chiave di caricamento si perde, si chiede a Google di
+  sostituirla da Play Console.
+- Il workflow **App Android (Android Auto)** produce `QuiCar.aab`: nella pagina dell'esecuzione
+  (*Artifacts › qui-car-play-store-aab*) e, da main, con il link fisso
+  https://github.com/quivicino/Distributori/releases/download/qui-car-android/QuiCar.aab
+- Ogni esecuzione ha un numero di versione (versionCode) più alto: Play Console accetta solo
+  numeri nuovi.
+- In Play Console: *Test › Test interno › Crea nuova release*, carica `QuiCar.aab`, aggiungi i
+  tester (indirizzi Gmail) e manda loro il link di invito. Prima disinstallare l'APK di prova:
+  ha una firma diversa.
+- Per tutti (produzione) Google controlla le app per l'auto prima di approvarle (regole di
+  qualità per Android Auto).
 
 ## File
 

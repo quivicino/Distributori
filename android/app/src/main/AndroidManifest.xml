@@ -17,8 +17,11 @@
         </intent>
     </queries>
 
+    <!-- enableOnBackInvokedCallback="false": con Android 16 il tasto Indietro torna alla pagina
+         precedente della web app (onBackPressed in MainActivity) invece di chiudere l'app. -->
     <application
         android:allowBackup="true"
+        android:enableOnBackInvokedCallback="false"
         android:icon="@mipmap/ic_launcher"
         android:label="Qui Car"
         android:supportsRtl="false"

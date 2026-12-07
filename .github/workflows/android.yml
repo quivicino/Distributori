@@ -37,6 +37,31 @@ jobs:
           NUMERO_BUILD: ${{ github.run_number }}
         run: ./gradlew --no-daemon :core:test :app:assembleDebug
 
+      # Pacchetto per il Play Store (.aab), firmato con la chiave di caricamento se ci sono i secret.
+      - name: Compilazione del pacchetto per il Play Store
+        env:
+          NUMERO_BUILD: ${{ github.run_number }}
+          CHIAVE_BASE64: ${{ secrets.QUICAR_UPLOAD_KEYSTORE_BASE64 }}
+          QUICAR_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.QUICAR_UPLOAD_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$CHIAVE_BASE64" ]; then
+            echo "$CHIAVE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+            export QUICAR_UPLOAD_KEYSTORE="$RUNNER_TEMP/upload.jks"
+            echo "Pacchetto firmato con la chiave di caricamento."
+          else
+            echo "::notice::Secret della chiave assenti: il pacchetto .aab non è firmato e non va caricato sul Play Store."
+          fi
+          ./gradlew --no-daemon :app:bundleRelease
+          rm -f "$RUNNER_TEMP/upload.jks"
+          cp app/build/outputs/bundle/release/app-release.aab "$RUNNER_TEMP/QuiCar.aab"
+          echo "Numero di versione (versionCode): $NUMERO_BUILD"
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: qui-car-play-store-aab
+          path: ${{ runner.temp }}/QuiCar.aab
+          retention-days: 30
+
       - uses: actions/upload-artifact@v6
         with:
           name: qui-distributori-prova-apk
@@ -49,6 +74,7 @@ jobs:
         working-directory: .
         env:
           GH_TOKEN: ${{ github.token }}
+          FIRMATO: ${{ secrets.QUICAR_UPLOAD_KEYSTORE_BASE64 != '' }}
         run: |
           cp android/app/build/outputs/apk/debug/app-debug.apk QuiCar.apk
           if ! gh release view qui-car-android >/dev/null 2>&1; then
@@ -57,4 +83,9 @@ jobs:
               --notes "Versione di prova di Qui Car per Android e Android Auto. Scarica QuiCar.apk dal telefono e aprilo. Istruzioni: android/ANDROID.md"
           fi
           gh release upload qui-car-android QuiCar.apk --clobber
+          if [ "$FIRMATO" = "true" ]; then
+            cp "$RUNNER_TEMP/QuiCar.aab" QuiCar.aab
+            gh release upload qui-car-android QuiCar.aab --clobber
+            echo "Pacchetto Play Store: https://github.com/$GITHUB_REPOSITORY/releases/download/qui-car-android/QuiCar.aab"
+          fi
           echo "Link: https://github.com/$GITHUB_REPOSITORY/releases/download/qui-car-android/QuiCar.apk"
