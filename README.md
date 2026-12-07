@@ -26,6 +26,13 @@ Per aggiornare i prezzi subito: Actions → *Pubblica sito e aggiorna prezzi* �
 - `aggiorna_prezzi.py`, `.github/workflows/pubblica.yml`: scaricamento dei prezzi e pubblicazione
 - `android/`: app per Android e Android Auto, stessa idea (vedi `android/ANDROID.md`), compilata dal workflow `.github/workflows/android.yml`
 - `ios/`: app per iPhone e CarPlay che usa gli stessi dati (vedi `ios/README.md`), compilata dal workflow `.github/workflows/ios.yml`
+
+Le app **Qui Car** (Android e iPhone) partono dalla pagina «Cosa cerchi?» con tre sezioni: Distributori (questa web app),
+Parcheggi (web app [Qui Parking](https://github.com/quivicino/Parking)) e Colonnine di ricarica (web app
+[Qui Colonnine](https://github.com/quivicino/Colonnine)). Sul telefono ogni sezione apre la sua web app, che resta un progetto
+separato; in auto ogni sezione ha le sue schermate native, con la stessa logica di `core.js` di quella web app
+(`android/core/…/Parcheggi.kt` e `Colonnine.kt`, `ios/QuiDistributori/Core/Parcheggi.swift` e `Colonnine.swift`).
+Se cambi una regola in una delle web app, cambiala anche lì.
 - `sw.js`, `manifest.webmanifest`, icone PNG (`icon-*.png`, `apple-touch-icon.png`, `favicon-64.png`): installazione come app
 
 ## Notifica sull'iPhone
