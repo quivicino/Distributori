@@ -64,7 +64,7 @@ class SezioneCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInterestTemplateD
             Task { @MainActor in self?.ricarica() }
         }]
 
-        elenco = CPListTemplate(title: titolo, sections: [])
+        elenco = CPListTemplate(title: nomeElenco, sections: [])
         elenco.tabTitle = nomeElenco
         elenco.tabImage = UIImage(systemName: iconaElenco)
         elenco.emptyViewTitleVariants = ["Cerco…"]
@@ -109,7 +109,6 @@ class SezioneCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInterestTemplateD
         centroRicerca = nil
         scelte.updateSections(sezioniScelte())
         mappa.title = titolo
-        elenco.title = titolo
         if let qui = Posizione.condivisa.ultima { cerca(attorno: qui) }
     }
 
@@ -134,7 +133,7 @@ class SezioneCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInterestTemplateD
     private func mostra(_ punti: [PuntoVicino], vuoto: String) {
         mappa.setPointsOfInterest(punti.prefix(12).map(puntoDiInteresse), selectedIndex: NSNotFound)
         let voci = punti.prefix(min(CPListTemplate.maximumItemCount, 30)).map(voceElenco)
-        elenco.updateSections(voci.isEmpty ? [] : [CPListSection(items: Array(voci))])
+        elenco.updateSections(voci.isEmpty ? [] : [CPListSection(items: Array(voci), header: titolo, sectionIndexTitle: nil)])
         if voci.isEmpty {
             elenco.emptyViewTitleVariants = [vuoto]
             elenco.emptyViewSubtitleVariants = ["Prova un raggio più grande nella scheda \(nomeScelte)."]
@@ -211,7 +210,7 @@ class SezioneCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInterestTemplateD
 /// Sezione Colonnine: dati PUN pubblicati da Qui Colonnine, colorati per fascia di prezzo.
 final class InterfacciaColonnine: SezioneCarPlay {
     override var titolo: String { PreferenzeColonnine.attuali.descrizione }
-    override var nomeElenco: String { PreferenzeColonnine.attuali.perPrezzo ? "Più economiche" : "Più vicine" }
+    override var nomeElenco: String { "Elenco" }
     override var iconaScelte: String { "bolt.car" }
     override var testoSenzaPosizione: String { "e consenti l'accesso alla posizione per vedere le colonnine vicine." }
     override var testoErrore: String { "Colonnine non raggiungibili" }
