@@ -31,7 +31,7 @@ https://github.com/quivicino/Distributori/releases/download/qui-car-android/QuiC
 
 1. Oppure apri l'ultima esecuzione verde di *App Android (Android Auto)* in
    https://github.com/quivicino/Distributori/actions/workflows/android.yml
-2. In fondo, alla voce **Artifacts**, scarica `qui-distributori-prova-apk`. È uno zip con dentro `app-debug.apk`.
+2. In fondo, alla voce **Artifacts**, scarica `qui-distributori-prova-apk`. È uno zip con dentro `QuiCar.apk`.
 3. Copia l'APK sul telefono e aprilo. Android chiede di consentire l'installazione da questa fonte.
 4. Abilita le app di prova in Android Auto:
    - Impostazioni del telefono › App › Android Auto › *Impostazioni aggiuntive nell'app*
@@ -40,8 +40,11 @@ https://github.com/quivicino/Distributori/releases/download/qui-car-android/QuiC
    - Nel menu ⋮ › *Impostazioni sviluppatore*, attiva **Origini sconosciute**.
 5. Collega il telefono all'auto: Qui-Distributori compare tra le app.
 
-Ogni versione di prova è firmata con una chiave diversa: prima di installarne una nuova
-bisogna disinstallare quella vecchia.
+Dall'8 dicembre 2026 l'APK è firmato con la chiave di caricamento del Play Store (impronta SHA-256
+`9F:AE:F3:80:CA:DE:0E:15:EE:F2:87:E2:32:9B:2E:80:89:6B:10:C3:52:34:46:BF:E2:40:31:87:A0:91:B3:D0`),
+la stessa registrata nella verifica dello sviluppatore Android: le versioni nuove si installano sopra
+le vecchie. Chi ha ancora una versione precedente (firmata con la chiave di debug) deve
+disinstallarla una volta prima di installare la nuova.
 
 Senza auto si può provare sul PC con il **Desktop Head Unit** di Google, che fa parte di
 Android Studio (*SDK Manager › SDK Tools › Android Auto Desktop Head Unit Emulator*).

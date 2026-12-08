@@ -1,7 +1,7 @@
 name: App Android (Android Auto)
 
 # Compila l'app Android ed esegue i test della logica su un computer Linux di GitHub.
-# Il file APK di prova (firmato con una chiave di debug) si scarica dalla pagina dell'esecuzione,
+# Il file APK di prova (firmato con la chiave di caricamento, o di debug se mancano i secret) si scarica dalla pagina dell'esecuzione,
 # alla voce "Artifacts". Da main viene anche pubblicato con un link fisso, senza bisogno di GitHub:
 # https://github.com/quivicino/Distributori/releases/download/qui-car-android/QuiCar.apk
 # Istruzioni in android/ANDROID.md.
@@ -51,9 +51,16 @@ jobs:
           else
             echo "::notice::Secret della chiave assenti: il pacchetto .aab non è firmato e non va caricato sul Play Store."
           fi
-          ./gradlew --no-daemon :app:bundleRelease
+          ./gradlew --no-daemon :app:bundleRelease :app:assembleRelease
           rm -f "$RUNNER_TEMP/upload.jks"
           cp app/build/outputs/bundle/release/app-release.aab "$RUNNER_TEMP/QuiCar.aab"
+          # APK da dare a chi prova l'app: firmato con la stessa chiave del Play Store se ci sono i secret
+          # (impronta stabile, serve per la verifica dello sviluppatore Android), altrimenti quello di debug.
+          if [ -n "$CHIAVE_BASE64" ]; then
+            cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/QuiCar.apk"
+          else
+            cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/QuiCar.apk"
+          fi
           echo "Numero di versione (versionCode): $NUMERO_BUILD"
 
       - uses: actions/upload-artifact@v6
@@ -65,7 +72,7 @@ jobs:
       - uses: actions/upload-artifact@v6
         with:
           name: qui-distributori-prova-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ runner.temp }}/QuiCar.apk
           retention-days: 30
 
       # Link fisso da mandare a chi prova l'app: si apre dal telefono, senza account GitHub.
@@ -76,7 +83,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           FIRMATO: ${{ secrets.QUICAR_UPLOAD_KEYSTORE_BASE64 != '' }}
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk QuiCar.apk
+          cp "$RUNNER_TEMP/QuiCar.apk" QuiCar.apk
           if ! gh release view qui-car-android >/dev/null 2>&1; then
             gh release create qui-car-android --prerelease --target "$GITHUB_SHA" \
               --title "Qui Car per Android (versione di prova)" \
