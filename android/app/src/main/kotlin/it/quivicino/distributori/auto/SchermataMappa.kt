@@ -46,7 +46,13 @@ class SchermataMappa(carContext: CarContext) : Screen(carContext), DefaultLifecy
     }
 
     override fun onStart(owner: LifecycleOwner) {
-        if (posizione.autorizzata()) avvia() else chiediPermesso()
+        try {
+            if (posizione.autorizzata()) avvia() else chiediPermesso()
+        } catch (e: Throwable) {
+            caricamento = false
+            messaggio = "Errore: " + Diagnosi.salva(carContext, e).replace("\n", " · ")
+            invalidate()
+        }
     }
 
     override fun onResume(owner: LifecycleOwner) {
@@ -115,7 +121,7 @@ class SchermataMappa(carContext: CarContext) : Screen(carContext), DefaultLifecy
         }
     }
 
-    override fun onGetTemplate(): Template {
+    override fun onGetTemplate(): Template = Diagnosi.sicuro(carContext) {
         val modello = PlaceListMapTemplate.Builder()
             .setTitle(pref.descrizione)
             .setHeaderAction(Action.BACK)

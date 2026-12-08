@@ -10,6 +10,11 @@ import androidx.car.app.validation.HostValidator
 /** Si attiva quando il telefono si collega ad Android Auto. Parte sempre dalla schermata «Cosa cerchi?». */
 class DistributoriCarAppService : CarAppService() {
 
+    override fun onCreate() {
+        super.onCreate()
+        Diagnosi.installa(this)
+    }
+
     override fun createHostValidator(): HostValidator =
         if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             // Versione di prova: accetta anche l'emulatore di Android Auto sul PC (Desktop Head Unit)

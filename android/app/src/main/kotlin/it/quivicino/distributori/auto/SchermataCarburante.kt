@@ -15,7 +15,7 @@ import it.quivicino.distributori.core.Modo
 /** Scelta di carburante, self/servito e raggio. Tornando alla mappa la ricerca si aggiorna. */
 class SchermataCarburante(carContext: CarContext) : Screen(carContext) {
 
-    override fun onGetTemplate(): Template {
+    override fun onGetTemplate(): Template = Diagnosi.sicuro(carContext) {
         val pref = Preferenze.leggi(carContext)
         return ListTemplate.Builder()
             .setTitle("Carburante")

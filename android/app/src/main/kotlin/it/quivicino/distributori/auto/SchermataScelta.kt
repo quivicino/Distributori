@@ -17,7 +17,7 @@ import it.quivicino.distributori.R
  */
 class SchermataScelta(carContext: CarContext) : Screen(carContext) {
 
-    override fun onGetTemplate(): Template {
+    override fun onGetTemplate(): Template = Diagnosi.sicuro(carContext) {
         val elenco = ItemList.Builder()
             .addItem(voce("Distributori di benzina", "Prezzi di benzina, gasolio, GPL e metano", R.drawable.sezione_distributori) {
                 SchermataMappa(carContext)
@@ -28,11 +28,23 @@ class SchermataScelta(carContext: CarContext) : Screen(carContext) {
             .addItem(voce("Colonnine di ricarica", "Colonnine per auto elettriche e prezzi", R.drawable.sezione_colonnine) {
                 SchermataColonnine(carContext)
             })
-            .build()
+        Diagnosi.ultimo(carContext)?.let { errore ->
+            // Diagnosi: l'ultimo errore di una schermata, finché non lo si tocca per cancellarlo
+            elenco.addItem(
+                Row.Builder()
+                    .setTitle("Ultimo errore (tocca per cancellare)")
+                    .addText(errore.replace("\n", " · "))
+                    .setOnClickListener {
+                        Diagnosi.cancella(carContext)
+                        invalidate()
+                    }
+                    .build()
+            )
+        }
         return ListTemplate.Builder()
             .setTitle("Cosa cerchi?")
             .setHeaderAction(Action.APP_ICON)
-            .setSingleList(elenco)
+            .setSingleList(elenco.build())
             .build()
     }
 
@@ -42,6 +54,17 @@ class SchermataScelta(carContext: CarContext) : Screen(carContext) {
             .addText(testo)
             .setImage(CarIcon.Builder(IconCompat.createWithResource(carContext, icona)).build(), Row.IMAGE_TYPE_LARGE)
             .setBrowsable(true)
-            .setOnClickListener { screenManager.push(sezione()) }
+            .setOnClickListener {
+                try {
+                    screenManager.push(sezione())
+                } catch (e: Throwable) {
+                    screenManager.push(SchermataErrore(carContext, e))
+                }
+            }
             .build()
+}
+
+/** Mostra l'errore di una sezione che non si è potuta aprire (vedi [Diagnosi]). */
+class SchermataErrore(carContext: CarContext, private val errore: Throwable) : Screen(carContext) {
+    override fun onGetTemplate(): Template = Diagnosi.schermataErrore(carContext, errore)
 }

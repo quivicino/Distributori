@@ -19,7 +19,7 @@ class SchermataElenco(
     private val pref: Preferenze
 ) : Screen(carContext) {
 
-    override fun onGetTemplate(): Template {
+    override fun onGetTemplate(): Template = Diagnosi.sicuro(carContext) {
         val massimo = Aspetto.limite(carContext, ConstraintManager.CONTENT_LIMIT_TYPE_LIST)
         val elenco = ItemList.Builder()
         val conPrezzo = distributori.filter { it.prezzo != null }.take(massimo)

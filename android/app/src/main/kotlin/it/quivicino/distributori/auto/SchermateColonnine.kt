@@ -51,7 +51,7 @@ class SchermataColonnine(carContext: CarContext) : SchermataVicini(carContext) {
         }
     }
 
-    override fun onGetTemplate(): Template {
+    override fun onGetTemplate(): Template = Diagnosi.sicuro(carContext) {
         val modello = PlaceListMapTemplate.Builder()
             .setTitle(pref.descrizione)
             .setHeaderAction(Action.BACK)
@@ -87,7 +87,7 @@ class SchermataColonnine(carContext: CarContext) : SchermataVicini(carContext) {
 
 /** Posti, potenze e prezzi di una colonnina, con il pulsante Naviga. */
 class SchermataDettagliColonnina(carContext: CarContext, private val c: ColonninaVicina) : Screen(carContext) {
-    override fun onGetTemplate(): Template {
+    override fun onGetTemplate(): Template = Diagnosi.sicuro(carContext) {
         val col = c.colonnina
         val icona = CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_spina)).setTint(Aspetto.colore(c.fascia)).build()
         val pannello = Pane.Builder()
@@ -116,7 +116,7 @@ class SchermataDettagliColonnina(carContext: CarContext, private val c: Colonnin
 
 /** Potenza, ordine e raggio della sezione Colonnine. Tornando alla mappa la ricerca si aggiorna. */
 class SchermataScelteColonnine(carContext: CarContext) : Screen(carContext) {
-    override fun onGetTemplate(): Template {
+    override fun onGetTemplate(): Template = Diagnosi.sicuro(carContext) {
         val pref = PreferenzeColonnine.leggi(carContext)
         return ListTemplate.Builder()
             .setTitle("Scelte · Colonnine")

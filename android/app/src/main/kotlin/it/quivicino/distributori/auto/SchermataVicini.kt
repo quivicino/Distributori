@@ -34,7 +34,13 @@ abstract class SchermataVicini(carContext: CarContext) : Screen(carContext), Def
     }
 
     override fun onStart(owner: LifecycleOwner) {
-        if (posizione.autorizzata()) avvia() else chiediPermesso()
+        try {
+            if (posizione.autorizzata()) avvia() else chiediPermesso()
+        } catch (e: Throwable) {
+            caricamento = false
+            messaggio = "Errore: " + Diagnosi.salva(carContext, e).replace("\n", " · ")
+            invalidate()
+        }
     }
 
     override fun onResume(owner: LifecycleOwner) {
