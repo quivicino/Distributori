@@ -22,7 +22,7 @@ class SchermataDettagli(
     private val pref: Preferenze
 ) : Screen(carContext) {
 
-    override fun onGetTemplate(): Template {
+    override fun onGetTemplate(): Template = Diagnosi.sicuro(carContext) {
         val imp = d.impianto
         val altri = Logica.tabellaPrezzi(imp)
             .filter { it.categoria != pref.carburante.codice }

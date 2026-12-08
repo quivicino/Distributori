@@ -58,7 +58,7 @@ class SchermataParcheggi(carContext: CarContext) : SchermataVicini(carContext) {
         }
     }
 
-    override fun onGetTemplate(): Template {
+    override fun onGetTemplate(): Template = Diagnosi.sicuro(carContext) {
         val modello = PlaceListMapTemplate.Builder()
             .setTitle(pref.descrizione)
             .setHeaderAction(Action.BACK)
@@ -114,7 +114,7 @@ class SchermataParcheggi(carContext: CarContext) : SchermataVicini(carContext) {
 
 /** Tariffa, posti, orari di un parcheggio, con il pulsante Naviga. */
 class SchermataDettagliParcheggio(carContext: CarContext, private val p: Parcheggio) : Screen(carContext) {
-    override fun onGetTemplate(): Template {
+    override fun onGetTemplate(): Template = Diagnosi.sicuro(carContext) {
         val icona = CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_parcheggio))
             .setTint(SchermataParcheggi.colore(p.tariffa)).build()
         val posti = p.capienza?.let { (if (p.capienzaStimata) "circa " else "") + if (it == 1) "1 posto" else "$it posti" }
@@ -145,7 +145,7 @@ class SchermataDettagliParcheggio(carContext: CarContext, private val p: Parcheg
 
 /** Filtro e raggio della sezione Parcheggi. Tornando alla mappa la ricerca si aggiorna. */
 class SchermataScelteParcheggi(carContext: CarContext) : Screen(carContext) {
-    override fun onGetTemplate(): Template {
+    override fun onGetTemplate(): Template = Diagnosi.sicuro(carContext) {
         val pref = PreferenzeParcheggi.leggi(carContext)
         return ListTemplate.Builder()
             .setTitle("Scelte · Parcheggi")
