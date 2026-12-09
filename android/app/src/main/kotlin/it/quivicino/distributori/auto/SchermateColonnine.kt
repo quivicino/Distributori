@@ -62,7 +62,8 @@ class SchermataColonnine(carContext: CarContext) : SchermataVicini(carContext) {
                     }.build())
                     .build()
             )
-        if (caricamento && messaggio == null) return modello.setLoading(true).build()
+        // Niente cerchio di caricamento: la mappa (con il pulsante delle scelte) si vede subito,
+        // con «Cerco…» al posto dell'elenco finché arrivano i dati.
         if (posizione.autorizzata()) modello.setCurrentLocationEnabled(true)
         val massimo = Aspetto.limite(carContext, ConstraintManager.CONTENT_LIMIT_TYPE_PLACE_LIST)
         val elenco = ItemList.Builder()

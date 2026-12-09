@@ -100,7 +100,14 @@ object ArchivioParcheggi {
             )
         }.getOrDefault(emptyList())
         // Prima i parcheggi salvati ogni settimana nel sito di Qui Parking (come la web app), poi Overpass
-        val dati = runCatching { dalSito(lat, lon, raggio + 150) }.getOrNull() ?: overpass(lat, lon, raggio + 150)
+        val sito = runCatching { dalSito(lat, lon, raggio + 150) }
+        val dati = sito.getOrNull() ?: try {
+            overpass(lat, lon, raggio + 150)
+        } catch (e: Exception) {
+            // Per la diagnosi in auto: perché non è andato né il sito né OpenStreetMap
+            val perche = sito.exceptionOrNull()?.let { "sito: ${it.javaClass.simpleName} ${it.message ?: ""}" } ?: "fuori zona"
+            throw IOException("$perche; OSM: ${e.javaClass.simpleName} ${e.message ?: ""}".trim())
+        }
         return Risultato(Parcheggi.analizza(dati, lat, lon, raggio), segnalazioni)
     }
 

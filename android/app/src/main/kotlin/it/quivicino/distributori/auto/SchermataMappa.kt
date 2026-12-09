@@ -126,7 +126,8 @@ class SchermataMappa(carContext: CarContext) : Screen(carContext), DefaultLifecy
             .setTitle(pref.descrizione)
             .setHeaderAction(Action.BACK)
             .setActionStrip(pulsanti())
-        if (caricamento && messaggio == null) return modello.setLoading(true).build()
+        // Niente cerchio di caricamento: la mappa (con il pulsante delle scelte) si vede subito,
+        // con «Cerco…» al posto dell'elenco finché arrivano i dati.
         if (posizione.autorizzata()) modello.setCurrentLocationEnabled(true)
 
         val massimo = Aspetto.limite(carContext, ConstraintManager.CONTENT_LIMIT_TYPE_PLACE_LIST)
