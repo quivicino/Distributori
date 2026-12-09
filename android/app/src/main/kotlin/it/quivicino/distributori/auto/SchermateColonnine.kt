@@ -78,7 +78,7 @@ class SchermataColonnine(carContext: CarContext) : SchermataVicini(carContext) {
         val luogo = Place.Builder(CarLocation.create(col.lat, col.lon)).setMarker(segnaposto).build()
         return Row.Builder()
             .setTitle("${Colonnine.testoPrezzo(c.prezzo)} · ${Colonnine.titolo(col)}")
-            .addText("${Logica.formattaDistanza(c.distanza)} · ${Colonnine.kw(c.kw)} · ${Colonnine.testoPosti(c.posti)} · ${Colonnine.indirizzo(col)}")
+            .addText(Aspetto.conDistanza(c.distanza, "${Colonnine.kw(c.kw)} · ${Colonnine.testoPosti(c.posti)} · ${Colonnine.indirizzo(col)}"))
             .setMetadata(Metadata.Builder().setPlace(luogo).build())
             .setOnClickListener { screenManager.push(SchermataDettagliColonnina(carContext, c)) }
             .build()
@@ -135,12 +135,19 @@ class SchermataScelteColonnine(carContext: CarContext) : Screen(carContext) {
     }
 
     private fun sezione(titolo: String, voci: List<String>, scelta: Int, cambia: (Int) -> PreferenzeColonnine): SectionedItemList {
+        // Android Auto accetta un solo elenco «a scelta» per schermata: qui ogni sezione è un elenco
+        // normale e la voce scelta ha il segno ✓.
         val elenco = ItemList.Builder()
-        voci.forEach { elenco.addItem(Row.Builder().setTitle(it).build()) }
-        elenco.setSelectedIndex(scelta)
-        elenco.setOnSelectedListener { indice ->
-            PreferenzeColonnine.salva(carContext, cambia(indice))
-            invalidate()
+        voci.forEachIndexed { indice, voce ->
+            elenco.addItem(
+                Row.Builder()
+                    .setTitle(if (indice == scelta) "✓  $voce" else voce)
+                    .setOnClickListener {
+                        PreferenzeColonnine.salva(carContext, cambia(indice))
+                        invalidate()
+                    }
+                    .build()
+            )
         }
         return SectionedItemList.create(elenco.build(), titolo)
     }

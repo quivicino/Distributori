@@ -1,5 +1,11 @@
 package it.quivicino.distributori.auto
 
+import android.text.SpannableString
+import android.text.Spanned
+import androidx.car.app.model.Distance
+import androidx.car.app.model.DistanceSpan
+import kotlin.math.roundToLong
+
 import android.content.Intent
 import android.net.Uri
 import androidx.car.app.CarContext
@@ -14,6 +20,21 @@ import it.quivicino.distributori.core.Fascia
 
 /** Colori e icone comuni alle schermate per l'auto, con le fasce di prezzo della web app. */
 object Aspetto {
+    /**
+     * Testo di una riga sulla mappa (PlaceListMapTemplate): Android Auto vuole la distanza come
+     * DistanceSpan, che l'auto scrive nelle sue unità. Esempio: «1,2 km · Via Roma 1».
+     */
+    fun conDistanza(metri: Double, resto: String): CharSequence {
+        val distanza = if (metri < 1000) {
+            Distance.create(((metri / 10).roundToLong() * 10).toDouble(), Distance.UNIT_METERS)
+        } else {
+            Distance.create(metri / 1000, Distance.UNIT_KILOMETERS_P1)
+        }
+        val testo = SpannableString("\u00A0 · $resto")
+        testo.setSpan(DistanceSpan.create(distanza), 0, 1, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        return testo
+    }
+
     fun colore(fascia: Fascia): CarColor = when (fascia) {
         Fascia.ECONOMICO -> CarColor.GREEN
         Fascia.MEDIO -> CarColor.YELLOW

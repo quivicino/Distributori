@@ -90,7 +90,7 @@ class SchermataParcheggi(carContext: CarContext) : SchermataVicini(carContext) {
     private fun rigaSegnalazione(numero: Int, s: Segnalazione): Row =
         Row.Builder()
             .setTitle("Posto libero segnalato · ${Parcheggi.eta(s.minutiFa)}")
-            .addText("${Logica.formattaDistanza(s.distanza)} · segnalato da chi usa Qui Parking")
+            .addText(Aspetto.conDistanza(s.distanza, "segnalato da chi usa Qui Parking"))
             .setMetadata(luogo(s.lat, s.lon, numero, CarColor.GREEN))
             .setOnClickListener { Aspetto.naviga(carContext, s.lat, s.lon) }
             .build()
@@ -98,7 +98,7 @@ class SchermataParcheggi(carContext: CarContext) : SchermataVicini(carContext) {
     private fun rigaParcheggio(numero: Int, p: Parcheggio): Row =
         Row.Builder()
             .setTitle(Parcheggi.titolo(p))
-            .addText("${Logica.formattaDistanza(p.distanza)} · ${Parcheggi.riassunto(p)}")
+            .addText(Aspetto.conDistanza(p.distanza, Parcheggi.riassunto(p)))
             .setMetadata(luogo(p.lat, p.lon, numero, colore(p.tariffa)))
             .setOnClickListener { screenManager.push(SchermataDettagliParcheggio(carContext, p)) }
             .build()
@@ -161,12 +161,19 @@ class SchermataScelteParcheggi(carContext: CarContext) : Screen(carContext) {
     }
 
     private fun sezione(titolo: String, voci: List<String>, scelta: Int, cambia: (Int) -> PreferenzeParcheggi): SectionedItemList {
+        // Android Auto accetta un solo elenco «a scelta» per schermata: qui ogni sezione è un elenco
+        // normale e la voce scelta ha il segno ✓.
         val elenco = ItemList.Builder()
-        voci.forEach { elenco.addItem(Row.Builder().setTitle(it).build()) }
-        elenco.setSelectedIndex(scelta)
-        elenco.setOnSelectedListener { indice ->
-            PreferenzeParcheggi.salva(carContext, cambia(indice))
-            invalidate()
+        voci.forEachIndexed { indice, voce ->
+            elenco.addItem(
+                Row.Builder()
+                    .setTitle(if (indice == scelta) "✓  $voce" else voce)
+                    .setOnClickListener {
+                        PreferenzeParcheggi.salva(carContext, cambia(indice))
+                        invalidate()
+                    }
+                    .build()
+            )
         }
         return SectionedItemList.create(elenco.build(), titolo)
     }
