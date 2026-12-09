@@ -45,7 +45,7 @@ object Diagnosi {
         val radice = generateSequence(e) { it.cause }.last()
         val riga = (radice.stackTrace + e.stackTrace).firstOrNull { it.className.startsWith("it.quivicino") }
         val testo = listOfNotNull(
-            "${radice.javaClass.simpleName}: ${radice.message ?: ""}".take(220),
+            "[versione ${versione(ctx)}] ${radice.javaClass.simpleName}: ${radice.message ?: ""}".take(240),
             riga?.let { "${it.fileName}:${it.lineNumber} (${it.methodName})" }
         ).joinToString("\n")
         runCatching {
@@ -53,6 +53,10 @@ object Diagnosi {
         }
         return testo
     }
+
+    /** Numero della versione installata (versionCode, = numero della build su GitHub). */
+    fun versione(ctx: Context): Long =
+        runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).longVersionCode }.getOrDefault(0L)
 
     fun ultimo(ctx: Context): String? =
         runCatching { ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(CHIAVE, null) }.getOrNull()
