@@ -41,12 +41,19 @@ class SchermataCarburante(carContext: CarContext) : Screen(carContext) {
     }
 
     private fun sezione(titolo: String, voci: List<String>, scelta: Int, cambia: (Int) -> Preferenze): SectionedItemList {
+        // Android Auto accetta un solo elenco «a scelta» per schermata: qui ogni sezione è un elenco
+        // normale e la voce scelta ha il segno ✓.
         val elenco = ItemList.Builder()
-        voci.forEach { elenco.addItem(Row.Builder().setTitle(it).build()) }
-        elenco.setSelectedIndex(scelta)
-        elenco.setOnSelectedListener { indice ->
-            Preferenze.salva(carContext, cambia(indice))
-            invalidate()
+        voci.forEachIndexed { indice, voce ->
+            elenco.addItem(
+                Row.Builder()
+                    .setTitle(if (indice == scelta) "✓  $voce" else voce)
+                    .setOnClickListener {
+                        Preferenze.salva(carContext, cambia(indice))
+                        invalidate()
+                    }
+                    .build()
+            )
         }
         return SectionedItemList.create(elenco.build(), titolo)
     }

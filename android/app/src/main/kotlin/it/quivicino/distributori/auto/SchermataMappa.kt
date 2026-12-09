@@ -146,7 +146,7 @@ class SchermataMappa(carContext: CarContext) : Screen(carContext), DefaultLifecy
         val luogo = Place.Builder(CarLocation.create(imp.lat, imp.lon)).setMarker(segnaposto).build()
         return Row.Builder()
             .setTitle("${Logica.formattaPrezzo(d.prezzo)} € · ${Logica.titolo(imp)}")
-            .addText("${Logica.formattaDistanza(d.distanza)} · ${Logica.indirizzo(imp)}")
+            .addText(Aspetto.conDistanza(d.distanza, Logica.indirizzo(imp)))
             .setMetadata(Metadata.Builder().setPlace(luogo).build())
             .setOnClickListener { screenManager.push(SchermataDettagli(carContext, d, pref)) }
             .build()
