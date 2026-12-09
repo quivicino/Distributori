@@ -18,7 +18,9 @@ import java.util.concurrent.Executors
 
 /** Scaricamenti delle sezioni Colonnine e Parcheggi: lavoro su un thread di sfondo, risposta sul principale. */
 private object Rete {
-    val sfondo = Executors.newSingleThreadExecutor()
+    // Più thread: se una richiesta lenta (per esempio un server Overpass che non risponde) è in corso,
+    // le altre sezioni non restano in coda ad aspettarla.
+    val sfondo = Executors.newCachedThreadPool()
     val principale = Handler(Looper.getMainLooper())
 
     fun <T> inSfondo(lavoro: () -> T, risposta: (Result<T>) -> Unit) {
@@ -58,6 +60,7 @@ object ArchivioColonnine {
     fun colonnine(lat: Double, lon: Double, raggio: Double, risposta: (Result<List<Colonnina>>) -> Unit) =
         Rete.inSfondo({ carica(lat, lon, raggio) }, risposta)
 
+    @Synchronized
     private fun carica(lat: Double, lon: Double, raggio: Double): List<Colonnina> {
         var ind = indice
         if (ind == null || System.currentTimeMillis() - indiceLetto > 15 * 60_000) {
@@ -86,6 +89,7 @@ object ArchivioParcheggi {
     fun cerca(lat: Double, lon: Double, raggio: Double, risposta: (Result<Risultato>) -> Unit) =
         Rete.inSfondo({ carica(lat, lon, raggio) }, risposta)
 
+    @Synchronized
     private fun carica(lat: Double, lon: Double, raggio: Double): Risultato {
         val segnalazioni = runCatching {
             Parcheggi.segnalazioni(
@@ -108,7 +112,7 @@ object ArchivioParcheggi {
     private fun dalSito(lat: Double, lon: Double, raggio: Double): String? {
         var ind = indiceSito
         if (ind == null || System.currentTimeMillis() - indiceLetto > 60 * 60_000) {
-            val nuovo = Rete.scarica(Parcheggi.SITO_OSM + "indice.json", 8_000)
+            val nuovo = Rete.scarica(Parcheggi.SITO_OSM + "indice.json", 20_000)   // indice di tutta Italia: grande
             if (nuovo != ind) tessereSito.clear()
             ind = nuovo
             indiceSito = nuovo
@@ -131,7 +135,7 @@ object ArchivioParcheggi {
         for (k in 0 until n) {
             val i = (serverBuono + k) % n
             try {
-                val testo = Rete.scarica(Parcheggi.OVERPASS[i], 25_000, corpo = corpo)
+                val testo = Rete.scarica(Parcheggi.OVERPASS[i], 12_000, corpo = corpo)
                 if (!testo.trimStart().startsWith("{") || !testo.contains("\"elements\"")) throw IOException("Risposta non valida")
                 serverBuono = i
                 ultimo = Triple(chiave, System.currentTimeMillis(), testo)
