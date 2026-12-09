@@ -116,4 +116,15 @@ class SezioniTest {
         assertEquals("20 min fa", Parcheggi.eta(20))
         assertTrue(Parcheggi.parametriSegnalazioni(45.07, 7.68, 1_000.0, adesso).contains("created_at=gte.2026-12-07T18:00:00Z"))
     }
+
+    @Test
+    fun tessereParcheggiDalSito() {
+        val indice = """{"passo":0.02,"zone":{"Pavia":{"cartella":"pavia","bbox":[44.98,8.52,45.40,9.56],
+            "tessere":["t_2259_457.json","t_2259_458.json","t_2260_457.json"]}}}"""
+        // Pavia centro (45.185, 9.155), raggio 1 km: tessere 2259..2259 × 457..458
+        assertEquals(listOf("pavia/t_2259_457.json", "pavia/t_2259_458.json"), Parcheggi.tessereDalSito(indice, 45.185, 9.155, 1000.0))
+        assertNull(Parcheggi.tessereDalSito(indice, 45.46, 9.19, 1000.0))   // Milano: zona non salvata
+        val unite = Parcheggi.unisciTessere(listOf("""{"elements":[{"id":1}]}""", """{"elements":[{"id":2}]}"""))
+        assertEquals("""{"elements":[{"id":1},{"id":2}]}""", unite)
+    }
 }

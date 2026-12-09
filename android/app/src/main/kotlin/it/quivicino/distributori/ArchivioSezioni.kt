@@ -95,7 +95,30 @@ object ArchivioParcheggi {
                 ), lat, lon, raggio
             )
         }.getOrDefault(emptyList())
-        return Risultato(Parcheggi.analizza(overpass(lat, lon, raggio + 150), lat, lon, raggio), segnalazioni)
+        // Prima i parcheggi salvati ogni settimana nel sito di Qui Parking (come la web app), poi Overpass
+        val dati = runCatching { dalSito(lat, lon, raggio + 150) }.getOrNull() ?: overpass(lat, lon, raggio + 150)
+        return Risultato(Parcheggi.analizza(dati, lat, lon, raggio), segnalazioni)
+    }
+
+    private var indiceSito: String? = null
+    private var indiceLetto = 0L
+    private val tessereSito = HashMap<String, String>()
+
+    /** Parcheggi dal sito di Qui Parking, o null se il punto è fuori dalle zone salvate. */
+    private fun dalSito(lat: Double, lon: Double, raggio: Double): String? {
+        var ind = indiceSito
+        if (ind == null || System.currentTimeMillis() - indiceLetto > 60 * 60_000) {
+            val nuovo = Rete.scarica(Parcheggi.SITO_OSM + "indice.json", 8_000)
+            if (nuovo != ind) tessereSito.clear()
+            ind = nuovo
+            indiceSito = nuovo
+            indiceLetto = System.currentTimeMillis()
+        }
+        val nomi = Parcheggi.tessereDalSito(ind, lat, lon, raggio) ?: return null
+        for (nome in nomi) {
+            if (!tessereSito.containsKey(nome)) tessereSito[nome] = Rete.scarica(Parcheggi.SITO_OSM + nome, 12_000)
+        }
+        return Parcheggi.unisciTessere(nomi.mapNotNull { tessereSito[it] })
     }
 
     /** Prova i server uno dopo l'altro, partendo da quello che ha risposto l'ultima volta. */
