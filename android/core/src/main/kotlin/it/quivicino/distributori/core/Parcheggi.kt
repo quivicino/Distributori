@@ -51,6 +51,50 @@ data class Parcheggio(
 data class Segnalazione(val lat: Double, val lon: Double, val distanza: Double, val minutiFa: Int)
 
 object Parcheggi {
+    /**
+     * Parcheggi di OpenStreetMap salvati ogni settimana nel sito di Qui Parking (aggiorna_parcheggi.py),
+     * divisi per provincia (zone) e in tessere di [passo] gradi. Come caricaDalSito in app.js della web app:
+     * si usano se il punto è dentro il riquadro di una zona, altrimenti si va sui server Overpass.
+     */
+    const val SITO_OSM = "https://quivicino.github.io/Parking/osm/"
+
+    /** Le tessere (percorsi dentro osm/) da scaricare per il cerchio, o null se la zona non è coperta. */
+    fun tessereDalSito(indice: String, lat: Double, lon: Double, raggio: Double): List<String>? {
+        val ind = Json.parseToJsonElement(indice).jsonObject
+        val zone = ind["zone"] as? JsonObject ?: return null
+        val dLat = raggio / 111320
+        val dLon = raggio / (111320 * cos(Math.toRadians(lat)))
+        val s = lat - dLat; val n = lat + dLat; val w = lon - dLon; val e = lon + dLon
+        fun riquadro(v: kotlinx.serialization.json.JsonElement?): List<Double>? =
+            (v as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull }?.takeIf { it.size == 4 }
+        val zona = zone.values.mapNotNull { it as? JsonObject }.firstOrNull { z ->
+            val b = riquadro(z["bbox"]) ?: return@firstOrNull false
+            if (z["cartella"] == null) {   // vecchio formato: la zona deve contenere tutto il cerchio
+                s >= b[0] && n <= b[2] && w >= b[1] && e <= b[3]
+            } else {
+                lat >= b[0] && lat <= b[2] && lon >= b[1] && lon <= b[3]
+            }
+        } ?: return null
+        val passo = (ind["passo"] as? JsonPrimitive)?.doubleOrNull ?: 0.02
+        val esistenti = (zona["tessere"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }?.toSet() ?: emptySet()
+        val cartella = (zona["cartella"] as? JsonPrimitive)?.contentOrNull?.let { "$it/" } ?: ""
+        val nomi = mutableListOf<String>()
+        for (i in cella(s, passo)..cella(n, passo)) {
+            for (j in cella(w, passo)..cella(e, passo)) {
+                val t = "t_${i}_${j}.json"
+                if (t in esistenti) nomi.add(cartella + t)
+            }
+        }
+        return nomi
+    }
+
+    private fun cella(x: Double, passo: Double): Int = kotlin.math.floor(x / passo).toInt()
+
+    /** Unisce le tessere (ognuna {"elements": [...]}) in un'unica risposta come quella di Overpass. */
+    fun unisciTessere(tessere: List<String>): String {
+        val elementi = tessere.flatMap { (Json.parseToJsonElement(it).jsonObject["elements"] as? JsonArray).orEmpty() }
+        return JsonObject(mapOf("elements" to JsonArray(elementi))).toString()
+    }
     /** Server Overpass di config.js della web app: se il primo non risponde si prova il successivo. */
     val OVERPASS = listOf(
         "https://overpass.private.coffee/api/interpreter",
