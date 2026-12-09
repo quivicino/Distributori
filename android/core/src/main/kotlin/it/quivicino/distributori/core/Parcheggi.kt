@@ -58,31 +58,48 @@ object Parcheggi {
      */
     const val SITO_OSM = "https://quivicino.github.io/Parking/osm/"
 
-    /** Le tessere (percorsi dentro osm/) da scaricare per il cerchio, o null se la zona non è coperta. */
-    fun tessereDalSito(indice: String, lat: Double, lon: Double, raggio: Double): List<String>? {
+    /** Una zona dell'indice del sito: riquadro [sud, ovest, nord, est], cartella e tessere presenti. */
+    class ZonaSito(val cartella: String?, val bbox: List<Double>, val tessere: Set<String>)
+
+    /** L'indice del sito letto una volta sola (per tutta Italia sono decine di migliaia di tessere). */
+    class IndiceSito(val passo: Double, val versione: String, val zone: List<ZonaSito>)
+
+    fun leggiIndiceSito(indice: String): IndiceSito {
         val ind = Json.parseToJsonElement(indice).jsonObject
-        val zone = ind["zone"] as? JsonObject ?: return null
+        val zone = (ind["zone"] as? JsonObject)?.values?.mapNotNull { v ->
+            val z = v as? JsonObject ?: return@mapNotNull null
+            val b = (z["bbox"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull }?.takeIf { it.size == 4 }
+                ?: return@mapNotNull null
+            val tessere = (z["tessere"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }?.toHashSet() ?: emptySet()
+            ZonaSito((z["cartella"] as? JsonPrimitive)?.contentOrNull, b, tessere)
+        }.orEmpty()
+        val versione = (ind["dati_osm"] as? JsonPrimitive)?.contentOrNull ?: indice.hashCode().toString()
+        return IndiceSito((ind["passo"] as? JsonPrimitive)?.doubleOrNull ?: 0.02, versione, zone)
+    }
+
+    /** Le tessere (percorsi dentro osm/) da scaricare per il cerchio, o null se la zona non è coperta. */
+    fun tessereDalSito(indice: String, lat: Double, lon: Double, raggio: Double): List<String>? =
+        tessereDalSito(leggiIndiceSito(indice), lat, lon, raggio)
+
+    fun tessereDalSito(ind: IndiceSito, lat: Double, lon: Double, raggio: Double): List<String>? {
         val dLat = raggio / 111320
         val dLon = raggio / (111320 * cos(Math.toRadians(lat)))
         val s = lat - dLat; val n = lat + dLat; val w = lon - dLon; val e = lon + dLon
-        fun riquadro(v: kotlinx.serialization.json.JsonElement?): List<Double>? =
-            (v as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull }?.takeIf { it.size == 4 }
-        val zona = zone.values.mapNotNull { it as? JsonObject }.firstOrNull { z ->
-            val b = riquadro(z["bbox"]) ?: return@firstOrNull false
-            if (z["cartella"] == null) {   // vecchio formato: la zona deve contenere tutto il cerchio
+        val zona = ind.zone.firstOrNull { z ->
+            val b = z.bbox
+            if (z.cartella == null) {   // vecchio formato: la zona deve contenere tutto il cerchio
                 s >= b[0] && n <= b[2] && w >= b[1] && e <= b[3]
             } else {
                 lat >= b[0] && lat <= b[2] && lon >= b[1] && lon <= b[3]
             }
         } ?: return null
-        val passo = (ind["passo"] as? JsonPrimitive)?.doubleOrNull ?: 0.02
-        val esistenti = (zona["tessere"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }?.toSet() ?: emptySet()
-        val cartella = (zona["cartella"] as? JsonPrimitive)?.contentOrNull?.let { "$it/" } ?: ""
+        val passo = ind.passo
+        val cartella = zona.cartella?.let { "$it/" } ?: ""
         val nomi = mutableListOf<String>()
         for (i in cella(s, passo)..cella(n, passo)) {
             for (j in cella(w, passo)..cella(e, passo)) {
                 val t = "t_${i}_${j}.json"
-                if (t in esistenti) nomi.add(cartella + t)
+                if (t in zona.tessere) nomi.add(cartella + t)
             }
         }
         return nomi
