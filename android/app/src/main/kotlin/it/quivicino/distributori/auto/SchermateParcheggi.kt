@@ -53,7 +53,7 @@ class SchermataParcheggi(carContext: CarContext) : SchermataVicini(carContext) {
                 segnalazioni = if (p.filtro == FiltroParcheggi.COPERTI) emptyList() else r.segnalazioni
                 fatto(if (parcheggi.isEmpty() && segnalazioni.isEmpty()) "Nessun parcheggio entro ${Aspetto.km(p.raggioMetri)}" else null)
             }.onFailure {
-                fatto("!OpenStreetMap non raggiungibile: riprova tra poco")
+                fatto("!Parcheggi non raggiungibili: riprova tra poco (${it.message?.take(120) ?: it.javaClass.simpleName})")
             }
         }
     }
@@ -69,7 +69,8 @@ class SchermataParcheggi(carContext: CarContext) : SchermataVicini(carContext) {
                     }.build())
                     .build()
             )
-        if (caricamento && messaggio == null) return modello.setLoading(true).build()
+        // Niente cerchio di caricamento: la mappa (con il pulsante delle scelte) si vede subito,
+        // con «Cerco…» al posto dell'elenco finché arrivano i dati.
         if (posizione.autorizzata()) modello.setCurrentLocationEnabled(true)
         val massimo = Aspetto.limite(carContext, ConstraintManager.CONTENT_LIMIT_TYPE_PLACE_LIST)
         val elenco = ItemList.Builder()
