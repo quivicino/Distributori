@@ -13,6 +13,7 @@ class DistributoriCarAppService : CarAppService() {
     override fun onCreate() {
         super.onCreate()
         Diagnosi.installa(this)
+        it.quivicino.distributori.CopiaDisco.inizializza(this)
     }
 
     override fun createHostValidator(): HostValidator =

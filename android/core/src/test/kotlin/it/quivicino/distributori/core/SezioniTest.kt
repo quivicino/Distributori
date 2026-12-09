@@ -124,6 +124,10 @@ class SezioniTest {
         // Pavia centro (45.185, 9.155), raggio 1 km: tessere 2259..2259 × 457..458
         assertEquals(listOf("pavia/t_2259_457.json", "pavia/t_2259_458.json"), Parcheggi.tessereDalSito(indice, 45.185, 9.155, 1000.0))
         assertNull(Parcheggi.tessereDalSito(indice, 45.46, 9.19, 1000.0))   // Milano: zona non salvata
+        // Indice letto una volta sola: stessa risposta, e la versione viene da dati_osm
+        val letto = Parcheggi.leggiIndiceSito(indice.replace("{\"passo\"", "{\"dati_osm\":\"2026-12-05\",\"passo\""))
+        assertEquals("2026-12-05", letto.versione)
+        assertEquals(listOf("pavia/t_2259_457.json", "pavia/t_2259_458.json"), Parcheggi.tessereDalSito(letto, 45.185, 9.155, 1000.0))
         val unite = Parcheggi.unisciTessere(listOf("""{"elements":[{"id":1}]}""", """{"elements":[{"id":2}]}"""))
         assertEquals("""{"elements":[{"id":1},{"id":2}]}""", unite)
     }
