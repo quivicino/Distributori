@@ -263,6 +263,39 @@ enum Logica {
         return "\(g) giorni fa (\(c.day ?? 0)/\(c.month ?? 0))"
     }
 
+    // MARK: Marchi
+
+    /// Gruppi del menu MARCHI della web app, nell'ordine del menu (core.js MARCHI).
+    static let marchi = ["eni", "ip", "q8", "esso", "tamoil", "bianche", "altri"]
+
+    private static func trova(_ schema: String, in testo: String) -> Bool {
+        testo.range(of: schema, options: .regularExpression) != nil
+    }
+
+    /// Gruppo del marchio dalla "bandiera" del MIMIT ("Agip Eni" → "eni", "Api-Ip" → "ip"…). Come core.js.
+    static func gruppoMarchio(_ bandiera: String) -> String {
+        let b = bandiera.trimmingCharacters(in: .whitespaces).lowercased()
+        if b.isEmpty || b.contains("pompe bianche") { return "bianche" }
+        if trova("\\b(agip|eni|enilive)\\b", in: b) { return "eni" }
+        if trova("\\b(api|ip)\\b", in: b) { return "ip" }
+        if trova("\\bq8", in: b) { return "q8" }
+        if trova("\\besso\\b", in: b) { return "esso" }
+        if b.contains("tamoil") { return "tamoil" }
+        return "altri"
+    }
+
+    /// "eni,ip" → insieme dei gruppi; vuoto o con tutti i gruppi = nessun filtro (nil).
+    static func leggiMarchi(_ testo: String?) -> Set<String>? {
+        let ids = Set((testo ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { marchi.contains($0) })
+        return !ids.isEmpty && ids.count < marchi.count ? ids : nil
+    }
+
+    /// Solo i distributori dei marchi scelti. Dopo `classifica`: i colori restano quelli di tutta la zona.
+    static func soloMarchi(_ lista: [Distributore], _ scelti: Set<String>?) -> [Distributore] {
+        guard let scelti else { return lista }
+        return lista.filter { scelti.contains(gruppoMarchio($0.impianto.bandiera)) }
+    }
+
     // MARK: Testi
 
     /// Nome da mostrare: il marchio, oppure il nome dell'impianto per le "pompe bianche".

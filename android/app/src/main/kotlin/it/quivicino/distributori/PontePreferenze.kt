@@ -8,7 +8,7 @@ import org.json.JSONObject
 
 /**
  * Tiene allineate le scelte della web app (localStorage "distributori.*") con quelle dell'app,
- * così Android Auto usa lo stesso carburante, modo e raggio dei pulsanti sul telefono.
+ * così Android Auto usa lo stesso carburante, modo, raggio e marchi dei pulsanti sul telefono.
  * La web app chiama [salva] a ogni cambio; [script] riporta nella pagina le scelte fatte in auto.
  */
 class PontePreferenze(private val ctx: Context) {
@@ -20,7 +20,8 @@ class PontePreferenze(private val ctx: Context) {
         val dopo = prima.copy(
             carburante = Carburante.daCodice(dati.optString("carburante")) ?: prima.carburante,
             modo = Modo.daCodice(dati.optString("modo")) ?: prima.modo,
-            raggioMetri = dati.optString("raggio").toDoubleOrNull()?.takeIf { it > 0 } ?: prima.raggioMetri
+            raggioMetri = dati.optString("raggio").toDoubleOrNull()?.takeIf { it > 0 } ?: prima.raggioMetri,
+            marchi = if (dati.has("marchi")) dati.optString("marchi") else prima.marchi
         )
         if (dopo != prima || !salvate(ctx)) Preferenze.salva(ctx, dopo)
     }

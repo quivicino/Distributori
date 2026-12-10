@@ -41,6 +41,26 @@ class LogicaTest {
     }
 
     @Test
+    fun marchi() {
+        assertEquals("eni", Logica.gruppoMarchio("Agip Eni"))
+        assertEquals("ip", Logica.gruppoMarchio("Api-Ip"))
+        assertEquals("q8", Logica.gruppoMarchio("Q8"))
+        assertEquals("esso", Logica.gruppoMarchio("Esso"))
+        assertEquals("tamoil", Logica.gruppoMarchio("Tamoil"))
+        assertEquals("bianche", Logica.gruppoMarchio("Pompe Bianche"))
+        assertEquals("bianche", Logica.gruppoMarchio(""))
+        assertEquals("altri", Logica.gruppoMarchio("Energas"))
+        assertEquals(setOf("eni", "q8"), Logica.leggiMarchi("eni, q8,sconosciuto"))
+        assertNull(Logica.leggiMarchi(""))
+        assertNull(Logica.leggiMarchi(Logica.MARCHI.joinToString(",")))
+        // Il filtro viene dopo le fasce: la pompa bianca resta "economico" anche se tolta, Eni resta "medio"
+        val tutti = Logica.prepara(impianti, 45.07, 7.66, 10_000.0, Carburante.BENZINA, Modo.SELF)
+        val soloEni = Logica.soloMarchi(tutti, Logica.leggiMarchi("eni"))
+        assertEquals(listOf("1001"), soloEni.map { it.impianto.id })
+        assertEquals(tutti.first { it.impianto.id == "1001" }.fascia, soloEni[0].fascia)
+    }
+
+    @Test
     fun preparaEFasce() {
         val lista = Logica.prepara(impianti, 45.07, 7.66, 10_000.0, Carburante.BENZINA, Modo.SELF)
         assertEquals(3, lista.size, "Milano è fuori dal raggio")

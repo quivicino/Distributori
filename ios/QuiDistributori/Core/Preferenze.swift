@@ -45,6 +45,9 @@ struct Preferenze: Equatable {
         return v > 0 ? v : 1_000
     }
 
+    /// Marchi scelti nel menu MARCHI della web app (nil = tutti). Valgono per Siri, Comandi Rapidi e CarPlay.
+    static var marchi: Set<String>? { Logica.leggiMarchi(archivio.string(forKey: "marchi")) }
+
     /// «Evita autostrade» del modulo Percorso dell'app.
     static var evitaAutostrade: Bool { archivio.bool(forKey: "evitaAutostrade") }
 
@@ -58,6 +61,7 @@ struct Preferenze: Equatable {
         if let d = dati["domanda"] as? String { archivio.set(d, forKey: "domanda") }
         if let f = Double("\(dati["percFascia"] ?? "")"), f > 0 { archivio.set(f, forKey: "fasciaPercorso") }
         if let e = dati["percEvita"] { archivio.set("\(e)" == "1" || "\(e)" == "true", forKey: "evitaAutostrade") }
+        if let m = dati["marchi"] as? String { archivio.set(m, forKey: "marchi") }
     }
 
     /// Script eseguito prima della web app: le dà le scelte salvate qui (se ce ne sono).

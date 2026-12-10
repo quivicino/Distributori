@@ -5,7 +5,13 @@ import it.quivicino.distributori.core.Carburante
 import it.quivicino.distributori.core.Modo
 
 /** Scelte dell'utente, salvate sul telefono. I valori iniziali sono quelli di config.js della web app. */
-data class Preferenze(val carburante: Carburante, val modo: Modo, val raggioMetri: Double) {
+data class Preferenze(
+    val carburante: Carburante,
+    val modo: Modo,
+    val raggioMetri: Double,
+    /** Marchi scelti nel menu MARCHI della web app, per esempio "eni,ip" (vuoto = tutti). */
+    val marchi: String = ""
+) {
 
     /** Per esempio "Benzina self" */
     val descrizione: String get() = "${carburante.nome} ${modo.nome.lowercase()}"
@@ -19,7 +25,8 @@ data class Preferenze(val carburante: Carburante, val modo: Modo, val raggioMetr
             return Preferenze(
                 carburante = Carburante.daCodice(p.getString("carburante", null)) ?: Carburante.BENZINA,
                 modo = Modo.daCodice(p.getString("modo", null)) ?: Modo.SELF,
-                raggioMetri = p.getFloat("raggioMetri", 5_000f).toDouble()
+                raggioMetri = p.getFloat("raggioMetri", 5_000f).toDouble(),
+                marchi = p.getString("marchi", "") ?: ""
             )
         }
 
@@ -28,6 +35,7 @@ data class Preferenze(val carburante: Carburante, val modo: Modo, val raggioMetr
                 .putString("carburante", pref.carburante.codice)
                 .putString("modo", pref.modo.codice)
                 .putFloat("raggioMetri", pref.raggioMetri.toFloat())
+                .putString("marchi", pref.marchi)
                 .apply()
         }
     }

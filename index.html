@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=28">
+  <link rel="stylesheet" href="style.css?v=29">
   <link rel="stylesheet" href="qui-tema.css?v=1">
   <script src="colori-notturni.js?v=2" data-chiave="distributori.notturni"></script>
 </head>
@@ -116,6 +116,11 @@
         <p class="perc-nota">Percorso in auto calcolato da OSRM con i dati di OpenStreetMap.</p>
       </form>
 
+      <button class="filtro-marchi" id="filtro-marchi" type="button" hidden aria-label="Marchi mostrati: tocca per cambiarli">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M3 5h18l-7 8v6l-4 2v-8z" fill="currentColor"/></svg>
+        <span id="filtro-marchi-testo"></span>
+      </button>
+
       <div class="fab-azioni">
         <button class="pill-azione accento" id="btn-economico" type="button" title="Prezzo più basso in zona" aria-label="Mostra il distributore con il prezzo più basso in zona">Prezzo più basso</button>
         <button class="pill-azione blu" id="btn-vicino" type="button" title="Il più vicino" aria-label="Mostra il distributore più vicino">Distributore più vicino</button>
@@ -208,6 +213,20 @@
             <option value="10">Chiedi dopo 10 s</option>
           </select>
         </label>
+
+        <div class="auto" id="riga-marchi">
+          <span>MARCHI</span>
+          <button class="menu-marchi-btn" id="btn-marchi" type="button" aria-haspopup="dialog" aria-controls="menu-marchi" aria-expanded="false"><span id="marchi-testo">Tutti i marchi</span></button>
+        </div>
+
+        <label class="auto" for="segnaposto">
+          <span>SEGNAPOSTO</span>
+          <select id="segnaposto">
+            <option value="prezzo" selected>Prezzo</option>
+            <option value="marchio">Marchio</option>
+            <option value="entrambi">Marchio e prezzo</option>
+          </select>
+        </label>
           </div>
         </details>
 
@@ -237,6 +256,18 @@
       </div>
     </section>
 
+    <div class="menu-marchi" id="menu-marchi" role="dialog" aria-modal="true" aria-labelledby="menu-marchi-titolo" hidden>
+      <div class="foglio">
+        <div class="foglio-testa">
+          <h2 id="menu-marchi-titolo">Marchi da mostrare</h2>
+          <p>Spunta una o più marche. Nessuna spunta = tutti i marchi.</p>
+          <button class="chip" id="btn-marchi-tutti" type="button">Tutti i marchi</button>
+        </div>
+        <div class="marchi-lista" id="marchi-lista"></div>
+        <div class="foglio-piede"><button class="btn-fatto" id="btn-marchi-fatto" type="button">Fatto</button></div>
+      </div>
+    </div>
+
     <section class="pannello guida" id="guida" aria-label="Guida all'app" hidden>
       <header class="pannello-testa">
         <h2>Guida</h2>
@@ -263,6 +294,7 @@
             <li><span class="g-segno"><span class="mk prezzo caro">1,849</span></span><div><b>Rosso</b>: tra i più cari in zona.</div></li>
             <li><span class="g-segno"><span class="mk prezzo economico top">1,719</span></span><div><b>Bordo verde</b>: il più economico di tutti entro il raggio.</div></li>
             <li><span class="g-segno"><span class="mk prezzo medio vecchio">1,759</span></span><div><b>Bordo tratteggiato, più chiaro</b>: il gestore non aggiorna il prezzo da più di 7 giorni, potrebbe non essere più valido. I prezzi più vecchi di 10 giorni vanno sempre in fondo all'elenco e non vengono scelti da <b>Prezzo più basso</b> e <b>Distributore più vicino</b>, se ce ne sono di più recenti.</div></li>
+            <li><span class="g-segno"><span class="mb economico g-mb">eni</span></span><div><b>Icona della marca</b> (impostazione SEGNAPOSTO): il bordo ha gli stessi colori, il più economico ha l'anello verde e la stellina.</div></li>
             <li><span class="g-segno"><span class="mk nd"></span></span><div><b>Quadratino grigio</b>: distributore che non ha comunicato il prezzo del carburante scelto (o non lo vende).</div></li>
             <li><span class="g-segno"><span class="io"></span></span><div><b>Punto azzurro</b>: sei tu. Il <b>cono azzurro</b> mostra dove è rivolto il telefono (su iPhone tocca il pulsante della posizione e consenti <i>Movimento e orientamento</i>). Il <b>cerchio tratteggiato</b> è il raggio di ricerca.</div></li>
           </ul>
@@ -310,6 +342,14 @@
             <dd>Quando tocchi un segnaposto, l'app legge ad alta voce marchio, indirizzo, prezzo e distanza. L'app usa da sola la voce italiana più naturale installata sul telefono. Per averne una migliore sull'iPhone vai in <b>Impostazioni › Accessibilità › Contenuto letto › Voci › Italiano</b>, tocca <b>Alice</b> o <b>Federica</b> e scarica la versione <b>Premium</b> (o <b>Migliorata</b>), poi chiudi e riapri l'app.</dd>
             <dt>TI PORTO LÌ?</dt>
             <dd>Dopo la lettura, e la pausa che scegli, l'app chiede «Ti porto lì?» e ascolta: se rispondi «sì» apre il navigatore come il pulsante <b>Portami qui</b>. La prima volta il telefono chiede il permesso di usare il microfono. Nell'app Qui Car per iPhone, Siri e i Comandi Rapidi usano le stesse scelte (carburante, raggio, pausa, percorso), leggono lo stesso testo e fanno la stessa domanda.</dd>
+            <dt>MARCHI</dt>
+            <dd>Apre l'elenco delle marche (Eni, IP, Q8, Esso, Tamoil, pompe bianche, altri marchi): spunta quelle che vuoi vedere.
+              Mappa, elenco e i pulsanti <b>Prezzo più basso</b> e <b>Distributore più vicino</b> considerano solo quelle; in alto sulla mappa
+              un'etichetta ricorda il filtro (toccala per cambiarlo). I colori restano calcolati su tutti i distributori della zona,
+              così il verde vuol dire davvero che conviene. Nessuna spunta = tutti i marchi. Nell'app Qui Car vale anche per Siri, CarPlay e Android Auto.</dd>
+            <dt>SEGNAPOSTO</dt>
+            <dd><b>Prezzo</b>: il rettangolo colorato con il prezzo. <b>Marchio</b>: l'icona della marca con il bordo verde, giallo o rosso secondo il prezzo.
+              <b>Marchio e prezzo</b>: l'icona con il prezzo sotto. Le icone sono disegni semplici, non i loghi ufficiali.</dd>
           </dl>
           <p>Sotto trovi il prezzo più basso, il prezzo medio e quanti distributori hanno il prezzo nel raggio, poi l'<b>elenco</b>
             ordinato <b>per prezzo</b> o <b>per distanza</b>. I filtri <b>Senza autostrade</b> e <b>Solo prezzi recenti</b> (aggiornati negli ultimi 7 giorni)
@@ -377,9 +417,9 @@
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="config.js?v=28"></script>
-  <script src="core.js?v=26"></script>
-  <script src="app.js?v=28"></script>
+  <script src="config.js?v=29"></script>
+  <script src="core.js?v=29"></script>
+  <script src="app.js?v=29"></script>
   <script src="installa.js?v=26"></script>
   <script src="bussola.js?v=26"></script>
 

@@ -15,7 +15,7 @@
   // Nelle app Qui Car le scelte passano anche all'app: così Siri, Comandi Rapidi e CarPlay usano lo stesso
   // carburante, modo, raggio, pausa prima di «Ti porto lì?» e percorso dei pulsanti.
   const PREF_APP = { carburante: cfg.carburante || "B", modo: cfg.modo || "self", raggio: String(cfg.raggioMetri || 5000),
-    domanda: "3", percFascia: "1000", percEvita: "0" };
+    domanda: "3", percFascia: "1000", percEvita: "0", marchi: "" };
   function inviaPreferenzeApp() {
     const dati = {};
     for (const k in PREF_APP) dati[k] = leggiPref(k, PREF_APP[k]);
@@ -37,6 +37,8 @@
     tutti: [],          // distributori delle tessere scaricate
     vicini: [],         // distributori entro il raggio, con prezzo e fascia
     filtri: new Set(),
+    marchi: DL.leggiMarchi(leggiPref("marchi", "")),   // null = tutti i marchi
+    segnaposto: leggiPref("segnaposto", "prezzo"),     // "prezzo", "marchio" o "entrambi"
     caricando: false,
     seguiGps: true,
     percorso: null      // percorso attivo: { perc, da, a, metri, secondi, fascia }
@@ -45,6 +47,7 @@
   if (!DL.CARBURANTI[stato.carburante]) stato.carburante = "B";
   if (!["self", "servito"].includes(stato.modo)) stato.modo = "self";
   if (!["prezzo", "distanza"].includes(stato.ordine)) stato.ordine = "prezzo";
+  if (!["prezzo", "marchio", "entrambi"].includes(stato.segnaposto)) stato.segnaposto = "prezzo";
 
   // ---------- Mappa ----------
   const mappa = L.map("mappa", { zoomControl: false, attributionControl: true })
@@ -91,6 +94,29 @@
   mappa.on("dragstart", () => { stato.seguiGps = false; });
 
   const icona = (cls, html) => L.divIcon({ className: "", html: `<div class="mk ${cls}">${html ?? ""}</div>`, iconSize: null });
+
+  // ---------- Icone dei marchi ----------
+  // Disegni generici (cerchio colorato con una sigla), non i loghi ufficiali.
+  const svgTesto = (t, size, col) => `<text x="20" y="${(20 + size * 0.35).toFixed(1)}" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="900" font-size="${size}" fill="${col}">${t}</text>`;
+  const svgPompa = (col) => `<g fill="none" stroke="${col}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"><rect x="12" y="10" width="11" height="20" rx="2"/><path d="M12 17h11M23 14l4 3v9a2 2 0 0 0 4 0v-9l-3-4M10 30h15"/></g>`;
+  const DISEGNI_MARCHI = {
+    eni: ["#ffd200", svgTesto("eni", 15, "#111")],
+    ip: ["#0b4ea2", '<path d="M6 27h28" stroke="#ffcc00" stroke-width="3"/>' + svgTesto("IP", 15, "#fff")],
+    q8: ["#0b2a6f", svgTesto("Q8", 15, "#f7a600")],
+    esso: ["#fff", svgTesto("Esso", 12.5, "#d8001e") + '<circle cx="20" cy="20" r="17" fill="none" stroke="#1a3d8f" stroke-width="2"/>'],
+    tamoil: ["#f06a1d", svgTesto("TAM", 11.5, "#fff")],
+    bianche: ["#eef1f5", svgPompa("#5b6475")],
+    altri: ["#dfe4ec", svgPompa("#8a93a3")]
+  };
+  function svgMarchio(gruppo) {
+    const [fondo, disegno] = DISEGNI_MARCHI[gruppo] || DISEGNI_MARCHI.altri;
+    return `<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="${fondo}"/>${disegno}</svg>`;
+  }
+  const iconaMarchio = (d, cls, prezzo) => L.divIcon({
+    className: "", iconSize: null, popupAnchor: [0, -24],   // l'icona è centrata sul punto: il riquadro parte dal suo bordo alto
+    html: `<div class="mb ${cls}">${svgMarchio(DL.gruppoMarchio(d.b))}${cls.includes("top") ? '<span class="mb-stella">★</span>' : ""}` +
+      `${prezzo ? `<span class="mb-prezzo">${prezzo}</span>` : ""}</div>`
+  });
 
   // ---------- Utilità UI ----------
   function messaggio(testo, errore) {
@@ -269,6 +295,8 @@
       : DL.preparaDistributori(stato.tutti, stato.centro.lat, stato.centro.lon, stato.raggio, stato.carburante, stato.modo))
       .filter(passaFiltri);
     DL.classifica(stato.vicini, cfg.giorniInFondo);
+    // Il filtro MARCHI viene dopo le fasce: verde, giallo e rosso restano calcolati su tutta la zona
+    stato.vicini = DL.soloMarchi(stato.vicini, stato.marchi);
     render();
   }
 
@@ -401,7 +429,9 @@
         const cls = ["prezzo", d.fascia, vecchio(d) ? "vecchio" : "", migliore && migliore.id === d.id ? "top" : ""].join(" ");
         // i più economici sopra gli altri quando si sovrappongono
         const z = d.fascia === "economico" ? 300 : d.fascia === "medio" ? 200 : 100;
-        m = L.marker([d.la, d.lo], { icon: icona(cls, DL.formattaPrezzo(d.prezzo)), title: DL.titolo(d), zIndexOffset: z + (migliore && migliore.id === d.id ? 500 : 0) })
+        const ic = stato.segnaposto === "prezzo" ? icona(cls, DL.formattaPrezzo(d.prezzo))
+          : iconaMarchio(d, cls, stato.segnaposto === "entrambi" ? DL.formattaPrezzo(d.prezzo) : "");
+        m = L.marker([d.la, d.lo], { icon: ic, title: DL.titolo(d), zIndexOffset: z + (migliore && migliore.id === d.id ? 500 : 0) })
           .bindPopup(popupDistributore(d), OPZ_POPUP).addTo(livelli.distributori);
       }
       markerPerId.set(d.id, m);
@@ -412,6 +442,7 @@
     $("k-media").textContent = st.media != null ? DL.formattaPrezzo(st.media) : "–";
     $("k-n").textContent = st.n;
     $("k-unita").textContent = "€/" + unita();
+    aggiornaEtichettaMarchi();
     $("btn-economico").disabled = !migliore;
     $("btn-vicino").disabled = !migliore;
 
@@ -433,6 +464,7 @@
     }
     li.innerHTML = `
       <div class="icona prezzo ${d.prezzo != null ? d.fascia : "nd"}${vecchio(d) ? " vecchio" : ""}">${d.prezzo != null ? DL.formattaPrezzo(d.prezzo) : "–"}</div>
+      ${stato.segnaposto !== "prezzo" ? `<div class="voce-marchio ${d.prezzo != null ? d.fascia : "nd"}">${svgMarchio(DL.gruppoMarchio(d.b))}</div>` : ""}
       <div class="voce-testo">
         <div class="voce-titolo">${esc(DL.titolo(d))}</div>
         <div class="voce-meta">${meta.join("")}</div>
@@ -867,7 +899,7 @@
     if (dest) dest.scrollIntoView({ behavior: "smooth", block: "start" });
   }));
   $("guida-versione").textContent = "Versione " + (cfg.versione || "");
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !chiudiGuida() && !chiudiFormPercorso() && !chiudiVai()) chiudiElenco(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !chiudiMarchi() && !chiudiGuida() && !chiudiFormPercorso() && !chiudiVai()) chiudiElenco(); });
 
   // ---------- Lettura vocale dei riquadri ----------
   let letturaAttiva = leggiPref("lettura", "1") !== "0";
@@ -982,7 +1014,7 @@
     if (pop) leggi((intro ? intro + " " : "") + pop.dataset.voce, () => chiediSePortare(pop, giro));
   });
   // I riquadri non vanno né sopra né sotto i pulsanti (barra in alto, pulsanti tondi a destra,
-  // pulsanti in basso, barra del percorso). Quando si apre, la mappa si sposta per lasciarlo nella zona libera;
+  // pulsanti in basso, barra del percorso, etichetta dei marchi). Quando si apre, la mappa si sposta per lasciarlo nella zona libera;
   // se poi la mappa viene spostata e il riquadro finisce sotto un pulsante, torna al suo posto.
   function zonaLibera() {
     const m = mappa.getContainer().getBoundingClientRect();
@@ -992,7 +1024,9 @@
     if (col) z.right = Math.min(z.right, col.left - 8);
     const az = vis(document.querySelector(".fab-azioni"));
     if (az) z.bottom = Math.min(z.bottom, az.top - 8);
-    for (const sel of ["#percorso-barra", "#percorso", "#form-cerca"]) {
+    // con le icone dei marchi sotto la punta del riquadro c'è mezza icona (22 px) da lasciare libera
+    if (stato.segnaposto !== "prezzo") z.bottom -= 22;
+    for (const sel of ["#percorso-barra", "#filtro-marchi", "#percorso", "#form-cerca"]) {
       const r = vis(document.querySelector(sel));
       if (r && r.bottom > z.top) z.top = r.bottom + 8;
     }
@@ -1038,6 +1072,64 @@
     if (letturaAttiva) leggi("Lettura vocale attiva.");
     else if (sintesi) sintesi.cancel();
   });
+
+  // ---------- Marchi e segnaposto ----------
+  // MARCHI: menu a scelta multipla (nessuna spunta o tutte = tutti i marchi). SEGNAPOSTO: prezzo, icona del
+  // marchio o icona con il prezzo. La scelta dei marchi passa anche all'app (Siri, CarPlay, Android Auto).
+  const testoMarchi = () => stato.marchi ? DL.MARCHI.filter((m) => stato.marchi.has(m.id)).map((m) => m.nome).join(", ") : "Tutti i marchi";
+  function aggiornaEtichettaMarchi() {
+    $("marchi-testo").textContent = testoMarchi();
+    $("filtro-marchi").hidden = !stato.marchi;
+    $("filtro-marchi-testo").textContent = testoMarchi();
+  }
+  function disegnaMenuMarchi() {
+    const conta = {};
+    for (const d of stato.tutti) {
+      if (stato.centro && !stato.percorso && DL.distanza(stato.centro.lat, stato.centro.lon, d.la, d.lo) > stato.raggio) continue;
+      const g = DL.gruppoMarchio(d.b); conta[g] = (conta[g] || 0) + 1;
+    }
+    const scelti = stato.marchi || new Set();
+    $("marchi-lista").innerHTML = DL.MARCHI.map((m) => {
+      const n = conta[m.id] || 0;
+      const quanti = stato.percorso ? "" : `<small>${n ? n + (n === 1 ? " distributore" : " distributori") + " entro " + DL.formattaDistanza(stato.raggio) : "nessuno entro " + DL.formattaDistanza(stato.raggio)}</small>`;
+      return `<label class="marchio">${svgMarchio(m.id)}<span class="marchio-nome">${esc(m.nome)}${quanti}</span>
+        <input type="checkbox" value="${m.id}"${scelti.has(m.id) ? " checked" : ""}><span class="spunta" aria-hidden="true"></span></label>`;
+    }).join("");
+  }
+  function impostaMarchi(ids) {
+    stato.marchi = DL.leggiMarchi([...ids].join(","));
+    salvaPref("marchi", stato.marchi ? [...stato.marchi].join(",") : "");
+    mappa.closePopup();
+    ricalcola();
+    aggiornaEtichettaMarchi();
+    riassuntoImpostazioni();
+  }
+  function apriMarchi() {
+    disegnaMenuMarchi();
+    $("menu-marchi").hidden = false;
+    $("btn-marchi").setAttribute("aria-expanded", "true");
+  }
+  function chiudiMarchi() {
+    if ($("menu-marchi").hidden) return false;
+    $("menu-marchi").hidden = true;
+    $("btn-marchi").setAttribute("aria-expanded", "false");
+    return true;
+  }
+  $("btn-marchi").addEventListener("click", apriMarchi);
+  $("filtro-marchi").addEventListener("click", apriMarchi);
+  $("btn-marchi-fatto").addEventListener("click", chiudiMarchi);
+  $("menu-marchi").addEventListener("click", (e) => { if (e.target === $("menu-marchi")) chiudiMarchi(); });
+  $("marchi-lista").addEventListener("change", () => {
+    impostaMarchi([...$("marchi-lista").querySelectorAll("input:checked")].map((i) => i.value));
+  });
+  $("btn-marchi-tutti").addEventListener("click", () => { impostaMarchi([]); disegnaMenuMarchi(); });
+  $("segnaposto").value = stato.segnaposto;
+  $("segnaposto").addEventListener("change", (e) => {
+    stato.segnaposto = e.target.value;
+    salvaPref("segnaposto", stato.segnaposto);
+    render();
+  });
+  aggiornaEtichettaMarchi();
 
   // ---------- Auto-refresh ----------
   // Ogni N secondi torna sulla tua posizione e ricalcola i distributori vicini.
@@ -1092,7 +1184,7 @@
   function riassuntoImpostazioni() {
     const testo = (id) => { const s = $(id); return s && s.selectedOptions[0] ? s.selectedOptions[0].textContent : ""; };
     const auto = $("auto-refresh").value === "0" ? "refresh spento" : $("auto-refresh").value + " s";
-    $("imp-riassunto").textContent = [testo("modo"), auto, testo("sfondo")].join(" · ");
+    $("imp-riassunto").textContent = [testo("modo"), auto, testo("sfondo"), stato.marchi ? testoMarchi() : ""].filter(Boolean).join(" · ");
   }
   for (const id of ["modo", "auto-refresh", "suoni", "sfondo", "lettura"]) $(id).addEventListener("change", riassuntoImpostazioni);
   setTimeout(riassuntoImpostazioni, 0);
