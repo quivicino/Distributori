@@ -142,8 +142,9 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
                 let impianti = try await ArchivioPrezzi.condiviso.impianti(lat: lat, lon: lon, raggio: raggio, forza: forza)
                 guard let self, !Task.isCancelled else { return }
                 let pref = Preferenze.attuali
-                let lista = Logica.prepara(impianti, lat: lat, lon: lon, raggio: raggio,
-                                           carburante: pref.carburante, modo: pref.modo)
+                // Filtro MARCHI della web app dopo le fasce: i colori restano quelli di tutta la zona
+                let lista = Logica.soloMarchi(Logica.prepara(impianti, lat: lat, lon: lon, raggio: raggio,
+                                                             carburante: pref.carburante, modo: pref.modo), Preferenze.marchi)
                 self.mostra(Logica.ordinaPerPrezzo(lista), raggio: raggio)
             } catch {
                 guard let self, !Task.isCancelled else { return }

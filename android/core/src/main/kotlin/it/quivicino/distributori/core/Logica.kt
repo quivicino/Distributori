@@ -144,6 +144,40 @@ object Logica {
         return nomi
     }
 
+    // ---------- Marchi ----------
+
+    /** Gruppi del menu MARCHI della web app, nell'ordine del menu (core.js MARCHI). */
+    val MARCHI = listOf("eni", "ip", "q8", "esso", "tamoil", "bianche", "altri")
+
+    private val reEni = Regex("""\b(agip|eni|enilive)\b""")
+    private val reIp = Regex("""\b(api|ip)\b""")
+    private val reQ8 = Regex("""\bq8""")
+    private val reEsso = Regex("""\besso\b""")
+
+    /** Gruppo del marchio dalla "bandiera" del MIMIT ("Agip Eni" → "eni", "Api-Ip" → "ip"…). Come core.js. */
+    fun gruppoMarchio(bandiera: String): String {
+        val b = bandiera.trim().lowercase()
+        return when {
+            b.isEmpty() || b.contains("pompe bianche") -> "bianche"
+            reEni.containsMatchIn(b) -> "eni"
+            reIp.containsMatchIn(b) -> "ip"
+            reQ8.containsMatchIn(b) -> "q8"
+            reEsso.containsMatchIn(b) -> "esso"
+            b.contains("tamoil") -> "tamoil"
+            else -> "altri"
+        }
+    }
+
+    /** "eni,ip" → insieme dei gruppi; vuoto o con tutti i gruppi = nessun filtro (null). */
+    fun leggiMarchi(testo: String?): Set<String>? {
+        val ids = (testo ?: "").split(",").map { it.trim() }.filter { it in MARCHI }.toSet()
+        return if (ids.isNotEmpty() && ids.size < MARCHI.size) ids else null
+    }
+
+    /** Solo i distributori dei marchi scelti. Dopo [classifica]: i colori restano quelli di tutta la zona. */
+    fun soloMarchi(lista: List<Distributore>, marchi: Set<String>?): List<Distributore> =
+        if (marchi == null) lista else lista.filter { gruppoMarchio(it.impianto.bandiera) in marchi }
+
     // ---------- Date ----------
 
     fun data(iso: String?): LocalDateTime? = try {

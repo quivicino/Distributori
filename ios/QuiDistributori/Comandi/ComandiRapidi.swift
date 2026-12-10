@@ -423,7 +423,9 @@ enum RicercaComando {
             } catch {
                 throw ErroreComando(messaggio: "Non riesco a scaricare i prezzi. Controlla la connessione a internet.")
             }
+            let marchi = Preferenze.marchi
             let lungo = percorso.distributori(impianti, fascia: f, carburante: pref.carburante, modo: pref.modo)
+                .filter { marchi == nil || marchi!.contains(Logica.gruppoMarchio($0.d.impianto.bandiera)) }
             // Stessa scelta del pulsante «Prezzo più basso» con il percorso impostato
             if let migliore = Logica.piuEconomico(lungo.map({ $0.d })), let scelto = lungo.first(where: { $0.d.id == migliore.id }) {
                 let frase = Logica.fraseSulPercorso(scelto.d, km: scelto.km, verso: nomeArrivo, preferenze: pref)
@@ -450,8 +452,8 @@ enum RicercaComando {
             } catch {
                 throw ErroreComando(messaggio: "Non riesco a scaricare i prezzi. Controlla la connessione a internet.")
             }
-            let lista = Logica.prepara(impianti, lat: lat, lon: lon, raggio: raggio,
-                                       carburante: pref.carburante, modo: pref.modo)
+            let lista = Logica.soloMarchi(Logica.prepara(impianti, lat: lat, lon: lon, raggio: raggio,
+                                                         carburante: pref.carburante, modo: pref.modo), Preferenze.marchi)
             if let scelto = piuVicino ? Logica.piuVicino(lista) : Logica.piuEconomico(lista) {
                 return (scelto, Logica.fraseComando(scelto, preferenze: pref, piuVicino: piuVicino))
             }

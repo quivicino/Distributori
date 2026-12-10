@@ -272,6 +272,34 @@
     return out;
   }
 
+  // ---------- Marchi ----------
+  // Gruppi del menu MARCHI, nell'ordine del menu. "bandiera" del MIMIT: "Agip Eni", "Api-Ip", "Q8", "Esso",
+  // "Tamoil", "Pompe Bianche"… Tutto il resto finisce in "altri".
+  // Stessa regola di Logica.gruppoMarchio nelle app (Logica.swift, Logica.kt): se la cambi, cambiala in tutti e tre.
+  const MARCHI = [
+    { id: "eni", nome: "Eni" }, { id: "ip", nome: "IP" }, { id: "q8", nome: "Q8" }, { id: "esso", nome: "Esso" },
+    { id: "tamoil", nome: "Tamoil" }, { id: "bianche", nome: "Pompe bianche" }, { id: "altri", nome: "Altri marchi" }
+  ];
+  function gruppoMarchio(bandiera) {
+    const b = String(bandiera || "").trim().toLowerCase();
+    if (!b || b.includes("pompe bianche")) return "bianche";
+    if (/\b(agip|eni|enilive)\b/.test(b)) return "eni";
+    if (/\b(api|ip)\b/.test(b)) return "ip";
+    if (/\bq8/.test(b)) return "q8";
+    if (/\besso\b/.test(b)) return "esso";
+    if (b.includes("tamoil")) return "tamoil";
+    return "altri";
+  }
+  // "eni,ip" → Set; vuoto o con tutti i gruppi = nessun filtro (null)
+  function leggiMarchi(testo) {
+    const ids = new Set(String(testo || "").split(",").map((x) => x.trim()).filter((x) => MARCHI.some((m) => m.id === x)));
+    return ids.size && ids.size < MARCHI.length ? ids : null;
+  }
+  // Solo i distributori dei marchi scelti. Da usare DOPO classifica: i colori restano quelli della zona intera.
+  function soloMarchi(lista, marchi) {
+    return marchi ? lista.filter((d) => marchi.has(gruppoMarchio(d.b))) : lista;
+  }
+
   function formattaDurata(sec) {
     const min = Math.max(1, Math.round(sec / 60));
     if (min < 60) return min + " min";
@@ -282,7 +310,8 @@
   const API = {
     distanza, formattaDistanza, minutiInAuto, CARBURANTI, formattaPrezzo, prezzoDi, vende, tabellaPrezzi,
     giorniDa, inFondo, quando, preparaDistributori, classifica, statistiche, tessereNelRaggio, titolo, capitalizza, indirizzo,
-    indicizzaPercorso, vicinoAlPercorso, tesserePercorso, preparaPercorso, formattaDurata
+    indicizzaPercorso, vicinoAlPercorso, tesserePercorso, preparaPercorso, formattaDurata,
+    MARCHI, gruppoMarchio, leggiMarchi, soloMarchi
   };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   else root.DL = API;

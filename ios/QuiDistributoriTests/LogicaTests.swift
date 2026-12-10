@@ -26,6 +26,26 @@ final class LogicaTests: XCTestCase {
         XCTAssertEqual(t.d[0].prezzi[3], VocePrezzo(categoria: "X", nome: "Blue Diesel", prezzo: 1.859, isSelf: true, data: nil))
     }
 
+    func testMarchi() throws {
+        XCTAssertEqual(Logica.gruppoMarchio("Agip Eni"), "eni")
+        XCTAssertEqual(Logica.gruppoMarchio("Api-Ip"), "ip")
+        XCTAssertEqual(Logica.gruppoMarchio("Q8"), "q8")
+        XCTAssertEqual(Logica.gruppoMarchio("Esso"), "esso")
+        XCTAssertEqual(Logica.gruppoMarchio("Tamoil"), "tamoil")
+        XCTAssertEqual(Logica.gruppoMarchio("Pompe Bianche"), "bianche")
+        XCTAssertEqual(Logica.gruppoMarchio(""), "bianche")
+        XCTAssertEqual(Logica.gruppoMarchio("Energas"), "altri")
+        XCTAssertEqual(Logica.leggiMarchi("eni, q8,sconosciuto"), ["eni", "q8"])
+        XCTAssertNil(Logica.leggiMarchi(""))
+        XCTAssertNil(Logica.leggiMarchi(Logica.marchi.joined(separator: ",")))
+        // Il filtro viene dopo le fasce: Eni resta della fascia calcolata su tutta la zona
+        let t = try JSONDecoder().decode(Tessera.self, from: tessera)
+        let tutti = Logica.prepara(t.d, lat: 45.07, lon: 7.66, raggio: 10_000, carburante: .benzina, modo: .selfService)
+        let soloEni = Logica.soloMarchi(tutti, Logica.leggiMarchi("eni"))
+        XCTAssertEqual(soloEni.map(\.id), ["1001"])
+        XCTAssertEqual(soloEni.first?.fascia, tutti.first { $0.id == "1001" }?.fascia)
+    }
+
     func testPreparaEFasce() throws {
         let t = try JSONDecoder().decode(Tessera.self, from: tessera)
         let lista = Logica.prepara(t.d, lat: 45.07, lon: 7.66, raggio: 10_000, carburante: .benzina, modo: .selfService)

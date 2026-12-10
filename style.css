@@ -591,3 +591,87 @@ html { background: #000; }
 body::before, body::after { content: ""; position: fixed; left: 0; right: 0; z-index: 5000; background: #000; pointer-events: none; }
 body::before { top: 0; height: env(safe-area-inset-top, 0px); }
 body::after { bottom: 0; height: env(safe-area-inset-bottom, 0px); }
+
+/* ---- v29: filtro MARCHI e segnaposto con l'icona del marchio ---- */
+/* Segnaposto rotondo: icona della marca dentro un bordo colorato secondo la fascia di prezzo */
+.mb {
+  position: relative; display: block; width: 44px; height: 44px; border-radius: 50%; padding: 3px;
+  border: 2px solid #fff; background: var(--grigio); box-shadow: 0 2px 6px rgba(0,0,0,.35);
+  transform: translate(-50%, -50%);
+}
+.mb svg { display: block; width: 34px; height: 34px; border-radius: 50%; background: #fff; }
+.mb.economico, .voce-marchio.economico { background: var(--libero); }
+.mb.medio, .voce-marchio.medio { background: var(--attenzione); }
+.mb.caro, .voce-marchio.caro { background: var(--pieno); }
+.mb.vecchio { border-style: dashed; opacity: .7; }
+.mb.top { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--libero), 0 2px 8px rgba(0,0,0,.4); }
+.mb-stella {
+  position: absolute; right: -8px; top: -8px; width: 20px; height: 20px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--libero); color: #fff; border: 2px solid #fff;
+  font: 700 11px/1 system-ui, sans-serif;
+}
+.mb-prezzo {
+  position: absolute; left: 50%; top: 37px; transform: translateX(-50%); white-space: nowrap;
+  padding: 1px 5px; border-radius: 6px; border: 2px solid #fff; color: #fff; background: inherit;
+  font: 700 14px/1.1 var(--font-display); font-variant-numeric: tabular-nums; box-shadow: 0 1px 4px rgba(0,0,0,.3);
+}
+/* esempio nella guida */
+.g-mb {
+  transform: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0;
+  border: 4px solid var(--libero); background: #ffd200; color: #111; font: 900 12px/1 Arial, sans-serif;
+}
+/* icona della marca accanto al prezzo nell'elenco */
+.voce:has(.voce-marchio) { grid-template-columns: 80px 34px 1fr auto; gap: 10px; }
+.voce-marchio { width: 34px; height: 34px; border-radius: 50%; padding: 3px; background: var(--grigio); }
+.voce-marchio svg { display: block; width: 28px; height: 28px; border-radius: 50%; background: #fff; }
+
+/* riga MARCHI nelle impostazioni: pulsante che sembra un menu a discesa */
+.menu-marchi-btn {
+  display: flex; align-items: center; gap: 8px; max-width: 60%; min-width: 0;
+  height: 36px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--bordo);
+  background: var(--superficie); color: var(--testo); font: 600 15px var(--font-body);
+}
+.menu-marchi-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-marchi-btn::after {
+  content: ""; flex: none; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+}
+
+/* etichetta sulla mappa quando il filtro è attivo */
+.filtro-marchi {
+  position: absolute; left: 16px; top: 16px; z-index: 900; max-width: calc(100% - 112px);
+  display: flex; align-items: center; gap: 6px; padding: 8px 14px 8px 10px; border: 0; border-radius: 999px;
+  background: var(--superficie); color: var(--testo); box-shadow: var(--ombra); font: 600 14px/1.1 var(--font-body);
+}
+.filtro-marchi svg { flex: none; color: var(--blu); }
+.filtro-marchi span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.filtro-marchi[hidden] { display: none; }
+.percorso-barra:not([hidden]) ~ .filtro-marchi { top: 76px; }
+
+/* menu dei marchi: foglio che sale dal basso */
+.menu-marchi { position: fixed; inset: 0; z-index: 1650; display: flex; align-items: flex-end; justify-content: center; background: rgba(10,16,30,.45); }
+.menu-marchi[hidden] { display: none; }
+.menu-marchi .foglio {
+  width: 100%; max-width: 520px; max-height: 88%; display: flex; flex-direction: column;
+  background: var(--superficie); color: var(--testo); border-radius: 20px 20px 0 0; box-shadow: 0 -6px 30px rgba(0,0,0,.25);
+  padding-bottom: env(safe-area-inset-bottom, 0px); animation: entra .2s ease-out;
+}
+.foglio-testa { padding: 16px 18px 10px; border-bottom: 1px solid var(--bordo); }
+.foglio-testa h2 { margin: 0 0 2px; font: 700 23px/1.1 var(--font-display); }
+.foglio-testa p { margin: 0 0 10px; color: var(--testo-2); font-size: 14px; }
+.foglio-testa .chip { height: 34px; padding: 0 14px; font-size: 14.5px; font-weight: 600; color: var(--testo); }
+.marchi-lista { overflow-y: auto; padding: 4px 10px; }
+.marchio { position: relative; display: flex; align-items: center; gap: 12px; padding: 8px; border-bottom: 1px solid var(--bordo); cursor: pointer; }
+.marchio:last-child { border-bottom: 0; }
+.marchio > svg { flex: none; width: 36px; height: 36px; border-radius: 50%; box-shadow: 0 0 0 1px var(--bordo); }
+.marchio-nome { flex: 1; font: 600 17px/1.2 var(--font-body); }
+.marchio-nome small { display: block; color: var(--testo-2); font-weight: 500; font-size: 13px; }
+.marchio input { position: absolute; opacity: 0; pointer-events: none; }
+.marchio .spunta { flex: none; width: 26px; height: 26px; border-radius: 7px; border: 2px solid var(--grigio); display: grid; place-items: center; }
+.marchio input:checked + .spunta { background: var(--blu); border-color: var(--blu); }
+.marchio input:checked + .spunta::after {
+  content: ""; width: 7px; height: 13px; border-right: 3px solid #fff; border-bottom: 3px solid #fff; transform: translateY(-2px) rotate(45deg);
+}
+.marchio input:focus-visible + .spunta { outline: 3px solid var(--blu); outline-offset: 2px; }
+.foglio-piede { padding: 10px 16px 14px; border-top: 1px solid var(--bordo); }
+.btn-fatto { width: 100%; height: 48px; border: 0; border-radius: 12px; background: var(--blu); color: var(--su-colore); font: 700 19px/1 var(--font-display); letter-spacing: .02em; }

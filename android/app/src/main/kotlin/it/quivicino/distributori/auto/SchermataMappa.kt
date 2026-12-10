@@ -104,11 +104,16 @@ class SchermataMappa(carContext: CarContext) : Screen(carContext), DefaultLifecy
         ArchivioPrezzi.impianti(qui.latitude, qui.longitude, p.raggioMetri) { risultato ->
             if (numero != richiesta) return@impianti   // nel frattempo è partita una ricerca più recente
             risultato.onSuccess { impianti ->
+                // Filtro MARCHI della web app dopo le fasce: i colori restano quelli di tutta la zona
                 distributori = Logica.ordinaPerPrezzo(
-                    Logica.prepara(impianti, qui.latitude, qui.longitude, p.raggioMetri, p.carburante, p.modo)
+                    Logica.soloMarchi(
+                        Logica.prepara(impianti, qui.latitude, qui.longitude, p.raggioMetri, p.carburante, p.modo),
+                        Logica.leggiMarchi(p.marchi)
+                    )
                 )
                 messaggio = if (distributori.none { it.prezzo != null }) {
-                    "Nessun prezzo ${p.descrizione.lowercase()} entro ${Aspetto.km(p.raggioMetri)}"
+                    "Nessun prezzo ${p.descrizione.lowercase()} entro ${Aspetto.km(p.raggioMetri)}" +
+                        if (Logica.leggiMarchi(p.marchi) != null) " per i marchi scelti" else ""
                 } else {
                     null
                 }
