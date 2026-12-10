@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       carplay:
-        description: "Includi CarPlay (solo dopo l'autorizzazione di Apple, con certificato e profilo nei secret)"
+        description: "Includi CarPlay (autorizzazione Fueling concessa da Apple; certificato e profilo si creano da soli)"
         type: boolean
         default: false
 
@@ -49,6 +49,13 @@ jobs:
 
       - name: Pulizia
         if: always()
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: |
+          # certificato e profilo temporanei (solo se creati da firma_api.py)
+          python3 ios/script/firma_api.py elimina "$RUNNER_TEMP/firma-carplay" || true
+          rm -rf "$RUNNER_TEMP/firma-carplay"
           security delete-keychain "$RUNNER_TEMP/firma.keychain-db" 2>/dev/null || true
           rm -f "$RUNNER_TEMP"/AuthKey_*.p8 "$RUNNER_TEMP/certificato.p12"
