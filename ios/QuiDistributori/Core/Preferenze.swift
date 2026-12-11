@@ -45,6 +45,12 @@ struct Preferenze: Equatable {
         return v > 0 ? v : 1_000
     }
 
+    /// CarPlay: legge ad alta voce la scheda dopo «€ Più basso» e «Più vicino» (scelta nella lista Carburante).
+    static var letturaCarPlay: Bool {
+        get { archivio.object(forKey: "letturaCarPlay") as? Bool ?? true }
+        set { archivio.set(newValue, forKey: "letturaCarPlay") }
+    }
+
     /// Marchi scelti nel menu MARCHI della web app (nil = tutti). Valgono per Siri, Comandi Rapidi e CarPlay.
     static var marchi: Set<String>? { Logica.leggiMarchi(archivio.string(forKey: "marchi")) }
 

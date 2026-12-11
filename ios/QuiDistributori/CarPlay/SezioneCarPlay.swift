@@ -19,16 +19,15 @@ struct PuntoVicino {
     var conDettagli = true
 }
 
-/// Base delle sezioni Parcheggi e Colonnine su CarPlay. Tre schede: Mappa (al massimo 12 punti,
-/// limite di Apple), Elenco e Scelte. Segue la posizione e ricarica quando ti sposti o cambi le scelte.
+/// Base delle sezioni Parcheggi e Colonnine su CarPlay, come Distributori: una sola schermata aperta
+/// sopra «Cosa cerchi?» (freccia ‹ per tornare), niente schede (con iOS 26 nascondono i pulsanti in testata).
+/// Mappa con pochi punti (così CarPlay non li raggruppa) e pannello a elenco; in testata «Scelte» e «Qui».
+/// Segue la posizione e ricarica quando ti sposti o cambi le scelte.
 @MainActor
 class SezioneCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInterestTemplateDelegate {
     let scena: CPTemplateApplicationScene
     let controller: CPInterfaceController
-    private let torna: () -> Void
-
     private var mappa: CPPointOfInterestTemplate!
-    private var elenco: CPListTemplate!
     private(set) var scelte: CPListTemplate!
     private var osservatore: UUID?
     private var caricamento: Task<Void, Never>?
@@ -36,10 +35,9 @@ class SezioneCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInterestTemplateD
 
     // Da riempire nelle sottoclassi
     var titolo: String { "" }
-    var nomeElenco: String { "Elenco" }
-    var iconaElenco: String { "list.bullet" }
     var nomeScelte: String { "Scelte" }
-    var iconaScelte: String { "slider.horizontal.3" }
+    /// Punti sulla mappa: pochi, perché CarPlay raggruppa quelli vicini in cerchi numerati.
+    var puntiSullaMappa: Int { 8 }
     var ricaricaDopoMetri: Double { 300 }
     var testoSenzaPosizione: String { "" }
     var testoErrore: String { "Dati non raggiungibili" }
@@ -47,38 +45,37 @@ class SezioneCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInterestTemplateD
     func carica(lat: Double, lon: Double) async throws -> ([PuntoVicino], String) { ([], "") }
     func sezioniScelte() -> [CPListSection] { [] }
 
-    init(scena: CPTemplateApplicationScene, controller: CPInterfaceController, torna: @escaping () -> Void) {
+    init(scena: CPTemplateApplicationScene, controller: CPInterfaceController) {
         self.scena = scena
         self.controller = controller
-        self.torna = torna
         super.init()
     }
 
+    /// «Parcheggi gratuiti», «Colonnine · Veloci»: il nome della sezione con le scelte, come la testata dell'app.
+    private var titoloMappa: String { titolo }
+
     func avvia() {
-        mappa = CPPointOfInterestTemplate(title: titolo, pointsOfInterest: [], selectedIndex: NSNotFound)
+        mappa = CPPointOfInterestTemplate(title: titoloMappa, pointsOfInterest: [], selectedIndex: NSNotFound)
         mappa.pointOfInterestDelegate = self
-        mappa.tabTitle = "Mappa"
-        mappa.tabImage = UIImage(systemName: "map")
-        mappa.leadingNavigationBarButtons = [SceltaCarPlay.pulsanteScelta(torna)]
+        mappa.leadingNavigationBarButtons = [CPBarButton(title: nomeScelte) { [weak self] _ in
+            Task { @MainActor in self?.apriScelte() }
+        }]
         mappa.trailingNavigationBarButtons = [CPBarButton(title: "Qui") { [weak self] _ in
             Task { @MainActor in self?.ricarica() }
         }]
 
-        elenco = CPListTemplate(title: nomeElenco, sections: [])
-        elenco.tabTitle = nomeElenco
-        elenco.tabImage = UIImage(systemName: iconaElenco)
-        elenco.emptyViewTitleVariants = ["Cerco…"]
-        elenco.leadingNavigationBarButtons = [SceltaCarPlay.pulsanteScelta(torna)]
-
         scelte = CPListTemplate(title: nomeScelte, sections: [])
-        scelte.tabTitle = nomeScelte
-        scelte.tabImage = UIImage(systemName: iconaScelte)
-        scelte.leadingNavigationBarButtons = [SceltaCarPlay.pulsanteScelta(torna)]
         scelte.updateSections(sezioniScelte())
 
-        controller.setRootTemplate(CPTabBarTemplate(templates: [mappa, elenco, scelte]), animated: true, completion: nil)
+        controller.pushTemplate(mappa, animated: true, completion: nil)
         osservatore = Posizione.condivisa.osserva { [weak self] in self?.posizioneCambiata() }
         posizioneCambiata()
+    }
+
+    private func apriScelte() {
+        scelte.updateSections(sezioniScelte())
+        guard controller.topTemplate !== scelte else { return }
+        controller.pushTemplate(scelte, animated: true, completion: nil)
     }
 
     func ferma() {
@@ -108,7 +105,7 @@ class SezioneCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInterestTemplateD
     func ricarica() {
         centroRicerca = nil
         scelte.updateSections(sezioniScelte())
-        mappa.title = titolo
+        mappa.title = titoloMappa
         if let qui = Posizione.condivisa.ultima { cerca(attorno: qui) }
     }
 
@@ -131,19 +128,13 @@ class SezioneCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInterestTemplateD
     }
 
     private func mostra(_ punti: [PuntoVicino], vuoto: String) {
-        mappa.setPointsOfInterest(punti.prefix(12).map(puntoDiInteresse), selectedIndex: NSNotFound)
-        let voci = punti.prefix(min(CPListTemplate.maximumItemCount, 30)).map(voceElenco)
-        elenco.updateSections(voci.isEmpty ? [] : [CPListSection(items: Array(voci), header: titolo, sectionIndexTitle: nil)])
-        if voci.isEmpty {
-            elenco.emptyViewTitleVariants = [vuoto]
-            elenco.emptyViewSubtitleVariants = ["Prova un raggio più grande nella scheda \(nomeScelte)."]
-        }
+        mappa.title = punti.isEmpty ? vuoto : titoloMappa
+        mappa.setPointsOfInterest(punti.prefix(puntiSullaMappa).map(puntoDiInteresse), selectedIndex: NSNotFound)
     }
 
+    /// Senza l'elenco, i messaggi vanno nel titolo della mappa.
     private func mostraMessaggio(_ titolo: String, _ sottotitolo: String) {
-        elenco?.updateSections([])
-        elenco?.emptyViewTitleVariants = [titolo]
-        elenco?.emptyViewSubtitleVariants = [sottotitolo]
+        mappa?.title = titolo
     }
 
     private func puntoDiInteresse(_ p: PuntoVicino) -> CPPointOfInterest {
@@ -162,18 +153,6 @@ class SezioneCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInterestTemplateD
             }
         }
         return punto
-    }
-
-    private func voceElenco(_ p: PuntoVicino) -> CPListItem {
-        let v = CPListItem(text: p.titolo, detailText: p.testoElenco, image: Disegni.etichetta(p.etichetta, colore: p.colore))
-        v.accessoryType = p.conDettagli ? .disclosureIndicator : .none
-        v.handler = { [weak self] _, fatto in
-            Task { @MainActor in
-                if p.conDettagli { self?.mostraDettagli(p) } else { self?.naviga(p) }
-                fatto()
-            }
-        }
-        return v
     }
 
     private func mostraDettagli(_ p: PuntoVicino) {
@@ -210,8 +189,6 @@ class SezioneCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInterestTemplateD
 /// Sezione Colonnine: dati PUN pubblicati da Qui Colonnine, colorati per fascia di prezzo.
 final class InterfacciaColonnine: SezioneCarPlay {
     override var titolo: String { PreferenzeColonnine.attuali.descrizione }
-    override var nomeElenco: String { "Elenco" }
-    override var iconaScelte: String { "bolt.car" }
     override var testoSenzaPosizione: String { "e consenti l'accesso alla posizione per vedere le colonnine vicine." }
     override var testoErrore: String { "Colonnine non raggiungibili" }
 
@@ -271,8 +248,6 @@ final class InterfacciaParcheggi: SezioneCarPlay {
     static let giallo = UIColor(red: 0xb8 / 255, green: 0x79 / 255, blue: 0x00 / 255, alpha: 1)
 
     override var titolo: String { PreferenzeParcheggi.attuali.descrizione }
-    override var nomeElenco: String { "Più vicini" }
-    override var iconaScelte: String { "parkingsign.circle" }
     override var ricaricaDopoMetri: Double { 200 }
     override var testoSenzaPosizione: String { "e consenti l'accesso alla posizione per vedere i parcheggi vicini." }
     override var testoErrore: String { "OpenStreetMap non raggiungibile" }
