@@ -7,6 +7,8 @@
 #    Serve finché Apple non ha concesso l'autorizzazione CarPlay.
 #  - con CarPlay (CARPLAY=true): firma manuale con il certificato di distribuzione e il profilo
 #    che contiene l'autorizzazione "CarPlay Fueling" (Apple non la mette nei profili automatici).
+#    Se i secret DIST_CERT_P12/DIST_CERT_PASSWORD/CARPLAY_PROFILE non ci sono, certificato e profilo
+#    si creano al volo con la chiave API (script/firma_api.py) e a fine lavoro si cancellano.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -22,11 +24,6 @@ manca=""
 for s in APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8; do
   [ -n "${!s:-}" ] || manca="$manca $s"
 done
-if [ "${CARPLAY:-false}" = "true" ]; then
-  for s in DIST_CERT_P12 DIST_CERT_PASSWORD CARPLAY_PROFILE; do
-    [ -n "${!s:-}" ] || manca="$manca $s"
-  done
-fi
 if [ -n "$manca" ]; then
   echo "::error::Mancano questi secret del repository:$manca. Vedi ios/TESTFLIGHT.md."
   exit 1
@@ -43,7 +40,18 @@ AUTENTICAZIONE=(-allowProvisioningUpdates
 xcodegen generate
 
 if [ "${CARPLAY:-false}" = "true" ]; then
-  echo "Firma con CarPlay (certificato e profilo dai secret)"
+  if [ -n "${DIST_CERT_P12:-}" ] && [ -n "${DIST_CERT_PASSWORD:-}" ] && [ -n "${CARPLAY_PROFILE:-}" ]; then
+    echo "Firma con CarPlay (certificato e profilo dai secret)"
+  else
+    # Niente secret: certificato e profilo si creano ora con la chiave API (serve una chiave con ruolo Admin)
+    # e si cancellano nel passo "Pulizia" del workflow. L'App ID deve avere attivo "CarPlay Fueling App".
+    echo "Firma con CarPlay (certificato e profilo creati ora con la chiave API)"
+    FIRMA="$TMP/firma-carplay"
+    BUNDLE_ID="$BUNDLE_ID" python3 script/firma_api.py crea "$FIRMA"
+    DIST_CERT_P12="$(base64 < "$FIRMA/certificato.p12" | tr -d '\n')"
+    DIST_CERT_PASSWORD="$(cat "$FIRMA/certificato.password")"
+    CARPLAY_PROFILE="$(base64 < "$FIRMA/profilo.mobileprovision" | tr -d '\n')"
+  fi
 
   # Portachiavi temporaneo con il certificato di distribuzione
   PORTACHIAVI="$TMP/firma.keychain-db"

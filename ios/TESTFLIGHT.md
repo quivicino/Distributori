@@ -70,17 +70,16 @@ I secret non si vedono da nessuna parte, neanche se il repository è pubblico.
 
 Per pubblicare una versione nuova basta ripetere il passo G.
 
-## I. Quando Apple concede l'autorizzazione CarPlay
+## I. CarPlay (autorizzazione Fueling concessa da Apple il 1° dicembre 2026)
 
-Apple non inserisce l'autorizzazione CarPlay nella firma automatica. Servono quindi un
-certificato di distribuzione e un profilo creato a mano, con **CarPlay Fueling** scelto alla
-voce *Additional Entitlements*. Questo passo lo facciamo insieme dal NUC64, e alla fine ci
-saranno tre secret in più:
+Apple non inserisce l'autorizzazione CarPlay nella firma automatica: servono un certificato di
+distribuzione e un profilo App Store che la contengano. Non c'è niente da preparare a mano:
 
-| Nome | Valore |
-|---|---|
-| `DIST_CERT_P12` | il certificato `.p12`, convertito in testo base64 |
-| `DIST_CERT_PASSWORD` | la password del `.p12` |
-| `CARPLAY_PROFILE` | il profilo `.mobileprovision`, convertito in testo base64 |
+1. Una volta sola: su developer.apple.com › Identifiers › *it.quivicino.distributori* ›
+   *Additional Capabilities* deve essere attivo **CarPlay Fueling App** (fatto il 10/12/2026).
+2. Si avvia **Run workflow** con **CarPlay acceso**. Il lavoro crea certificato e profilo con la
+   chiave API di App Store Connect (`ios/script/firma_api.py`), firma, carica su TestFlight e alla
+   fine cancella il profilo e revoca il certificato. La revoca non tocca le build già caricate.
 
-Poi si avvia **Run workflow** con **CarPlay acceso**.
+In alternativa si possono mettere nei secret un certificato e un profilo fatti a mano
+(`DIST_CERT_P12`, `DIST_CERT_PASSWORD`, `CARPLAY_PROFILE`, in base64): se ci sono, il lavoro usa quelli.
