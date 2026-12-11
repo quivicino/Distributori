@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Qui Car – Informativa sulla privacy</title>
+  <link rel="icon" href="favicon-64.png">
+  <style>
+    :root { color-scheme: light dark; }
+    body { font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; margin: 0; background: #fff; color: #1b1b1f; }
+    @media (prefers-color-scheme: dark) { body { background: #111; color: #eee; } a { color: #8a8aff; } }
+    header { background: linear-gradient(90deg, #000 0%, #00185a 15%, #003bd7 45%, #1352ed 70%, #8a4b14 100%); color: #fff; padding: 22px 20px; }
+    header h1 { margin: 0; font-size: 1.5rem; }
+    header p { margin: 4px 0 0; opacity: .85; }
+    main { max-width: 760px; margin: 0 auto; padding: 8px 20px 48px; }
+    h2 { font-size: 1.15rem; margin-top: 2em; }
+    table { border-collapse: collapse; width: 100%; font-size: .95rem; }
+    th, td { text-align: left; vertical-align: top; padding: 8px; border-bottom: 1px solid rgba(128,128,128,.3); }
+    .piccolo { font-size: .9rem; opacity: .8; }
+  </style>
+</head>
+<body>
+<header>
+  <h1>Qui Car – Informativa sulla privacy</h1>
+  <p>App Qui Car per Android, Android Auto, iPhone e CarPlay, e web app Qui-Distributori, Qui Parking e Qui Colonnine</p>
+</header>
+<main>
+  <p class="piccolo">Ultimo aggiornamento: 11 dicembre 2026</p>
+
+  <h2>In breve</h2>
+  <ul>
+    <li>Qui Car <strong>non richiede account</strong>, non chiede nome, email o numero di telefono.</li>
+    <li>La <strong>posizione</strong> serve solo a trovare distributori, parcheggi e colonnine vicini. Non viene salvata da noi e non viene venduta né usata per pubblicità.</li>
+    <li>Non ci sono annunci pubblicitari né profilazione.</li>
+    <li>Tutti i collegamenti sono cifrati (HTTPS).</li>
+  </ul>
+
+  <h2>Chi è il titolare</h2>
+  <p>Cristina Carnevale Bonino, sviluppatrice dell'app (progetto «Qui vicino»).
+     Per domande o richieste sulla privacy apri una segnalazione su
+     <a href="https://github.com/quivicino/Distributori/issues">github.com/quivicino/Distributori/issues</a>.</p>
+
+  <h2>Quali dati usa l'app e perché</h2>
+  <table>
+    <tr><th>Dato</th><th>A cosa serve</th><th>Dove va</th></tr>
+    <tr>
+      <td>Posizione (precisa o approssimativa)</td>
+      <td>Mostrare i punti vicini, ordinarli per distanza, calcolare il percorso.</td>
+      <td>Resta sul telefono. Per scaricare i dati della zona l'app chiede al server solo il riquadro di mappa attorno a te. Per Parcheggi le coordinate della zona vanno a OpenStreetMap (Overpass). Per i percorsi vanno a OSRM.</td>
+    </tr>
+    <tr>
+      <td>Indirizzo cercato</td>
+      <td>Trovare un luogo scritto da te.</td>
+      <td>Il testo cercato va a Nominatim (OpenStreetMap).</td>
+    </tr>
+    <tr>
+      <td>Posto libero segnalato (solo Parcheggi, se lo segnali tu)</td>
+      <td>Avvisare gli altri automobilisti di un posto libero.</td>
+      <td>La posizione del posto e l'ora vengono salvate in forma anonima sul nostro database (Supabase) e sono visibili agli altri utenti per breve tempo. Non è collegata a te.</td>
+    </tr>
+    <tr>
+      <td>Microfono (facoltativo)</td>
+      <td>Rispondere a voce «sì» a «Ti porto lì?».</td>
+      <td>L'audio è riconosciuto dal servizio vocale del telefono (Google su Android, Apple su iPhone). L'app riceve solo il testo e non registra né salva l'audio.</td>
+    </tr>
+    <tr>
+      <td>Scelte dell'app (carburante, raggio, marchi…)</td>
+      <td>Ricordare le tue preferenze.</td>
+      <td>Solo sul telefono.</td>
+    </tr>
+    <tr>
+      <td>Statistiche d'uso anonime</td>
+      <td>Sapere quante volte si apre l'app.</td>
+      <td>GoatCounter conta le visite senza cookie e senza identificarti. Non salva l'indirizzo IP.</td>
+    </tr>
+  </table>
+
+  <h2>Servizi di terze parti</h2>
+  <p>I prezzi dei carburanti vengono dal Ministero delle Imprese e del Made in Italy (MIMIT). Le mappe e i parcheggi vengono da OpenStreetMap. Quando tocchi «Naviga», si apre il navigatore che scegli tu (Google Maps o Mappe di Apple), con le sue regole sulla privacy.</p>
+
+  <h2>Permessi</h2>
+  <ul>
+    <li><strong>Posizione</strong>: per i risultati vicini. Puoi negarla e cercare un indirizzo.</li>
+    <li><strong>Microfono</strong>: solo per la risposta a voce, è facoltativo.</li>
+    <li><strong>Internet</strong>: per scaricare prezzi e mappe.</li>
+  </ul>
+
+  <h2>Bambini</h2>
+  <p>L'app è pensata per chi guida e non è rivolta ai minori di 18 anni.</p>
+
+  <h2>I tuoi diritti</h2>
+  <p>Non conserviamo dati che ti identificano, quindi non c'è nulla da esportare o da cancellare. Per qualunque richiesta (GDPR, artt. 15-22) scrivici attraverso il link qui sopra. Puoi anche rivolgerti al Garante per la protezione dei dati personali.</p>
+
+  <h2>Modifiche</h2>
+  <p>Se questa informativa cambia, la nuova versione sarà pubblicata su questa pagina con la data aggiornata.</p>
+</main>
+</body>
+</html>
