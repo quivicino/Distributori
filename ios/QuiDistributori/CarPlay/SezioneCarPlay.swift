@@ -37,7 +37,7 @@ class SezioneCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInterestTemplateD
     var titolo: String { "" }
     var nomeScelte: String { "Scelte" }
     /// Punti sulla mappa: pochi, perché CarPlay raggruppa quelli vicini in cerchi numerati.
-    var puntiSullaMappa: Int { 8 }
+    var puntiSullaMappa: Int { 6 }
     var ricaricaDopoMetri: Double { 300 }
     var testoSenzaPosizione: String { "" }
     var testoErrore: String { "Dati non raggiungibili" }
