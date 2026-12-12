@@ -35,7 +35,9 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
     /// Ricarica quando ti sposti di più di questi metri (ricaricaDopoMetri in config.js)
     private let ricaricaDopoMetri = 300.0
     /// Distributori sulla mappa: pochi, perché CarPlay raggruppa quelli vicini in cerchi numerati.
-    private let puntiSullaMappa = 8
+    private let puntiSullaMappa = 6
+    /// Il distributore scelto con «€ Più basso» o «Più vicino»: in cima all'elenco, segnaposto evidenziato.
+    private var scelto: String?
 
     init(scena: CPTemplateApplicationScene, controller: CPInterfaceController) {
         self.scena = scena
@@ -180,13 +182,15 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
             return
         }
         mappa.title = titoloMappa()
+        scelto = nil
         mostraPunti(Array(conPrezzo.prefix(puntiSullaMappa)), selezionato: nil)
     }
 
     private func mostraPunti(_ lista: [Distributore], selezionato: Int?) {
         puntiMostrati = lista
         ignoraRegioneFinoA = Date().addingTimeInterval(2)
-        mappa.setPointsOfInterest(lista.map(puntoDiInteresse), selectedIndex: selezionato ?? NSNotFound)
+        mappa.setPointsOfInterest(lista.map { puntoDiInteresse($0, evidenziato: $0.impianto.id == scelto) },
+                                  selectedIndex: selezionato ?? NSNotFound)
     }
 
     /// Senza l'elenco, i messaggi vanno nel titolo della mappa.
@@ -203,17 +207,14 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
             avviso("Nessun prezzo recente \(Preferenze.attuali.descrizione.lowercased()) qui vicino")
             return
         }
-        var lista = puntiMostrati
-        let indice: Int
-        if let i = lista.firstIndex(where: { $0.impianto.id == d.impianto.id }) {
-            indice = i
-        } else {
-            lista.insert(d, at: 0)
-            if lista.count > puntiSullaMappa { lista.removeLast() }
-            indice = 0
-        }
+        // La scheda non si apre da sola (copre metà schermo): il distributore va in cima all'elenco
+        // con il segnaposto evidenziato, la voce lo legge e poi chiede «Ti porto lì?».
+        var lista = puntiMostrati.filter { $0.impianto.id != d.impianto.id }
+        lista.insert(d, at: 0)
+        if lista.count > puntiSullaMappa { lista.removeLast() }
+        scelto = d.impianto.id
         ignoraSelezioneFinoA = Date().addingTimeInterval(1.5)
-        mostraPunti(lista, selezionato: indice)
+        mostraPunti(lista, selezionato: nil)
 
         lettura?.cancel()
         VoceComandi.condivisa.ferma()
@@ -278,20 +279,44 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
         "\(Logica.formattaPrezzo(d.prezzo)) €/\(Preferenze.attuali.carburante.unita)"
     }
 
-    private func puntoDiInteresse(_ d: Distributore) -> CPPointOfInterest {
+    /// «IP · Stazione Cava Manara»: marchio e nome dell'impianto, se il nome dice qualcosa in più.
+    private func titoloScheda(_ imp: Impianto) -> String {
+        let marchio = Logica.titolo(imp)
+        let nome = Logica.capitalizza(imp.nomeImpianto.trimmingCharacters(in: .whitespaces))
+        if nome.isEmpty || marchio.lowercased().contains(nome.lowercased()) || nome.lowercased().contains(marchio.lowercased()) {
+            return nome.count > marchio.count ? nome : marchio
+        }
+        return "\(marchio) · \(nome)"
+    }
+
+    private func testoFascia(_ d: Distributore) -> String? {
+        switch d.fascia {
+        case .economico: return "Tra i più economici"
+        case .caro: return "Tra i più cari"
+        case .medio: return "Prezzo nella media"
+        case .nd: return nil
+        }
+    }
+
+    /// Con iOS 26 la scheda mostra titolo e sottotitolo, ma non un riassunto su più righe:
+    /// ogni informazione va in una riga sola.
+    private func puntoDiInteresse(_ d: Distributore, evidenziato: Bool = false) -> CPPointOfInterest {
         let imp = d.impianto
         let luogo = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: imp.lat, longitude: imp.lon)))
-        luogo.name = Logica.titolo(imp)
-        let distanza = Logica.formattaDistanza(d.distanza)
+        let titolo = titoloScheda(imp)
+        luogo.name = titolo
+        let distanza = "\(Logica.formattaDistanza(d.distanza)) · circa \(Logica.minutiInAuto(d.distanza)) min"
+        let prezzo = "\(testoPrezzo(d)) · \(Preferenze.attuali.descrizione)"
+        let quando = [testoFascia(d), "prezzo \(Logica.quando(d.dataPrezzo))"].compactMap { $0 }.joined(separator: " · ")
         let punto = CPPointOfInterest(
             location: luogo,
-            title: Logica.titolo(imp),
-            subtitle: "\(testoPrezzo(d)) · \(distanza)",
+            title: titolo,
+            subtitle: "\(testoPrezzo(d)) · \(Logica.formattaDistanza(d.distanza))",
             summary: Logica.indirizzo(imp),
-            detailTitle: Logica.titolo(imp),
-            detailSubtitle: "\(Preferenze.attuali.descrizione) \(testoPrezzo(d))",
-            detailSummary: "\(distanza) · \(Logica.indirizzo(imp))\nPrezzo comunicato \(Logica.quando(d.dataPrezzo))",
-            pinImage: Disegni.spillo(prezzo: Logica.formattaPrezzo(d.prezzo), fascia: d.fascia)
+            detailTitle: titolo,
+            detailSubtitle: "\(prezzo) · \(distanza)",
+            detailSummary: "\(Logica.indirizzo(imp)) · \(quando)",
+            pinImage: Disegni.spillo(prezzo: Logica.formattaPrezzo(d.prezzo), fascia: d.fascia, selezionato: evidenziato)
         )
         punto.selectedPinImage = Disegni.spillo(prezzo: Logica.formattaPrezzo(d.prezzo), fascia: d.fascia, selezionato: true)
         punto.primaryButton = CPTextButton(title: "Naviga", textStyle: .confirm) { [weak self] _ in

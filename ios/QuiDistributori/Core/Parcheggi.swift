@@ -61,6 +61,60 @@ enum Parcheggi {
         "https://overpass-api.de/api/interpreter",
         "https://overpass.kumi.systems/api/interpreter"
     ]
+    /// Parcheggi di OpenStreetMap salvati ogni settimana nel sito di Qui Parking (tutta Italia), come su Android Auto.
+    static let sitoOSM = URL(string: "https://quivicino.github.io/Parking/osm/")!
+
+    /// Una zona dell'indice del sito: riquadro [sud, ovest, nord, est], cartella e tessere presenti.
+    struct ZonaSito { let cartella: String?; let bbox: [Double]; let tessere: Set<String> }
+    /// L'indice del sito, letto una volta sola (per tutta Italia sono decine di migliaia di tessere).
+    struct IndiceSito { let passo: Double; let versione: String; let zone: [ZonaSito] }
+
+    static func leggiIndiceSito(_ dati: Data) throws -> IndiceSito {
+        guard let ind = try JSONSerialization.jsonObject(with: dati) as? [String: Any] else { throw Rete.Errore.rispostaNonValida }
+        var zone: [ZonaSito] = []
+        for v in (ind["zone"] as? [String: Any] ?? [:]).values {
+            guard let z = v as? [String: Any],
+                  let b = (z["bbox"] as? [Any])?.compactMap(numero), b.count == 4 else { continue }
+            zone.append(ZonaSito(cartella: z["cartella"] as? String, bbox: b,
+                                 tessere: Set((z["tessere"] as? [Any])?.compactMap { $0 as? String } ?? [])))
+        }
+        let versione = (ind["dati_osm"] as? String) ?? String(dati.count)
+        return IndiceSito(passo: numero(ind["passo"]) ?? 0.02, versione: versione, zone: zone)
+    }
+
+    /// Le tessere (percorsi dentro osm/) da scaricare per il cerchio, o nil se la zona non è coperta.
+    static func tessereDalSito(_ ind: IndiceSito, lat: Double, lon: Double, raggio: Double) -> [String]? {
+        let dLat = raggio / 111_320
+        let dLon = raggio / (111_320 * cos(lat * .pi / 180))
+        let s = lat - dLat, n = lat + dLat, w = lon - dLon, e = lon + dLon
+        guard let zona = ind.zone.first(where: { z in
+            let b = z.bbox
+            if z.cartella == nil { return s >= b[0] && n <= b[2] && w >= b[1] && e <= b[3] }   // vecchio formato
+            return lat >= b[0] && lat <= b[2] && lon >= b[1] && lon <= b[3]
+        }) else { return nil }
+        let cella = { (x: Double) in Int(floor(x / ind.passo)) }
+        let cartella = zona.cartella.map { $0 + "/" } ?? ""
+        var nomi: [String] = []
+        for i in cella(s)...cella(n) {
+            for j in cella(w)...cella(e) {
+                let t = "t_\(i)_\(j).json"
+                if zona.tessere.contains(t) { nomi.append(cartella + t) }
+            }
+        }
+        return nomi
+    }
+
+    /// Unisce le tessere (ognuna {"elements": [...]}) in un'unica risposta come quella di Overpass.
+    static func unisciTessere(_ tessere: [Data]) throws -> Data {
+        var elementi: [Any] = []
+        for t in tessere {
+            if let o = try? JSONSerialization.jsonObject(with: t) as? [String: Any], let e = o["elements"] as? [Any] {
+                elementi.append(contentsOf: e)
+            }
+        }
+        return try JSONSerialization.data(withJSONObject: ["elements": elementi])
+    }
+
     static let supabaseURL = "https://hjaqdjmoajeztqflyeus.supabase.co"
     static let supabaseChiave = "sb_publishable_AWGYr2EPmOG9W-qu9UwK0A_S0sAa0Aj"
     /// Dopo quanti minuti una segnalazione non viene più mostrata (durataSegnalazioneMinuti)
