@@ -13,6 +13,8 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
+import android.text.Html
+import android.text.method.LinkMovementMethod
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -115,12 +117,35 @@ class MainActivity : Activity() {
             setPadding(dp(22f), 0, dp(22f), dp(18f))
         })
         for (s in Sezione.entries) colonna.addView(voceScelta(s, scheda, testo, testo2))
+        colonna.addView(avvisoFonti(testo2))
 
         radice.removeAllViews()
         radice.setBackgroundColor(sfondo)
         radice.addView(ScrollView(this).apply { addView(colonna) })
         iconeChiare(scuro)
         radice.requestApplyInsets()
+    }
+
+    /**
+     * Avviso richiesto dalle norme di Google Play sulle informazioni governative:
+     * Qui Car non rappresenta enti pubblici e indica con un link le fonti ufficiali dei dati.
+     */
+    private fun avvisoFonti(colore: Int): View = TextView(this).apply {
+        text = Html.fromHtml(
+            "<b>Qui Car è un'app indipendente e privata.</b> Non è affiliata, approvata o sponsorizzata " +
+                "dal Ministero delle Imprese e del Made in Italy (MIMIT), dal GSE, dalla Piattaforma Unica Nazionale " +
+                "o da altri enti governativi, e non li rappresenta. Mostra dati pubblici (open data) di queste fonti:<br><br>" +
+                "• Prezzi dei carburanti: <a href=\"https://www.mimit.gov.it/it/open-data/elenco-dataset/carburanti-prezzi-praticati-e-anagrafica-degli-impianti\">MIMIT, open data prezzi carburanti</a><br>" +
+                "• Colonnine di ricarica: <a href=\"https://www.piattaformaunicanazionale.it\">Piattaforma Unica Nazionale (PUN)</a><br>" +
+                "• Mappe e parcheggi: <a href=\"https://www.openstreetmap.org/copyright\">© OpenStreetMap contributors</a><br><br>" +
+                "Fa sempre fede il prezzo esposto alla pompa.",
+            Html.FROM_HTML_MODE_LEGACY
+        )
+        setTextColor(colore)
+        setLinkTextColor(Color.parseColor("#3b82f6"))
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+        movementMethod = LinkMovementMethod.getInstance()
+        setPadding(dp(22f), dp(6f), dp(22f), dp(28f))
     }
 
     /** Barra in alto con il logo e la sfumatura nero → blu → viola delle app «Qui». */
