@@ -53,6 +53,30 @@ enum Disegni {
         }
     }
 
+    /// Segnaposto numerato (1–6), colorato per fascia: lo stesso numero è nella riga del riquadro
+    /// e nella pagina Elenco. Il prezzo non va sul segnaposto: con iOS 26 spesso non si legge.
+    static func numero(_ n: Int, colore riempimento: UIColor, selezionato: Bool = false) -> UIImage {
+        let lato = latoSpillo
+        return UIGraphicsImageRenderer(size: CGSize(width: lato, height: lato)).image { _ in
+            let cerchio = UIBezierPath(ovalIn: CGRect(x: 3, y: 3, width: lato - 6, height: lato - 6))
+            riempimento.setFill()
+            cerchio.fill()
+            (selezionato ? UIColor.systemBlue : UIColor.white).setStroke()
+            cerchio.lineWidth = selezionato ? 4 : 2.5
+            cerchio.stroke()
+            let stile = NSMutableParagraphStyle()
+            stile.alignment = .center
+            let attributi: [NSAttributedString.Key: Any] = [
+                .font: UIFont.systemFont(ofSize: 17, weight: .heavy),
+                .foregroundColor: UIColor.white,
+                .paragraphStyle: stile
+            ]
+            let testo = String(n) as NSString
+            let altezza = testo.size(withAttributes: attributi).height
+            testo.draw(in: CGRect(x: 0, y: lato / 2 - altezza / 2, width: lato, height: altezza), withAttributes: attributi)
+        }
+    }
+
     /// Riquadro colorato con il prezzo, come le icone dell'elenco della web app.
     static func etichetta(_ testo: String, fascia: Fascia) -> UIImage {
         etichetta(testo, colore: colore(fascia))
