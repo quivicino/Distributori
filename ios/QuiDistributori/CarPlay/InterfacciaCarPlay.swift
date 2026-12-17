@@ -8,9 +8,11 @@ import MapKit
 /// e «Mappa» e «Scelte» a destra. Tocco su una riga (o «€ Più basso» / «Più vicino»): si apre «Tutti i prezzi»
 /// con Naviga e Mappa. La mappa è una pagina secondaria con un solo punto: quello scelto.
 /// Fueling ha al massimo 3 schermate impilate: «Cosa cerchi?» › Elenco › una fra Mappa, Scelte, Tutti i prezzi.
+/// «Lungo il percorso» (prima riga dell'Elenco): ricerca di CarPlay «Dove vai?», poi l'Elenco mostra i distributori
+/// lungo la strada (come il pulsante Percorso della web app e il comando Siri «Distributore sul percorso»).
 /// In auto niente voce (scelta di paolo, 16/12): Siri e i Comandi Rapidi dell'iPhone restano com'erano.
 @MainActor
-final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInterestTemplateDelegate {
+final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInterestTemplateDelegate, CPSearchTemplateDelegate {
     private let scena: CPTemplateApplicationScene
     private let controller: CPInterfaceController
 
@@ -41,6 +43,20 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
     private var sceltoD: Distributore?
     /// Righe della pagina Elenco (CarPlay ne accetta un numero limitato).
     private let righeElenco = 12
+
+    /// Distributori lungo il percorso verso una destinazione (nil: quelli vicini)
+    private struct PercorsoAttivo {
+        let nome: String
+        let lista: [Distributore]
+        /// a che chilometro del percorso si trova ogni distributore
+        let km: [String: Double]
+    }
+    private var percorso: PercorsoAttivo?
+    private var ricerca: CPSearchTemplate!
+    private var calcoloPercorso: Task<Void, Never>?
+
+    /// I distributori dell'Elenco e di € Più basso / Più vicino: quelli sul percorso, se c'è, o quelli vicini.
+    private var listaAttuale: [Distributore] { percorso?.lista ?? distributori }
 
     init(scena: CPTemplateApplicationScene, controller: CPInterfaceController) {
         self.scena = scena
@@ -75,6 +91,8 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
         ]
         elenco.emptyViewTitleVariants = ["Cerco i distributori…"]
         impostazioni = CPListTemplate(title: "Scelte · Distributori", sections: [])
+        ricerca = CPSearchTemplate()
+        ricerca.delegate = self
         aggiornaImpostazioni()
 
         controller.pushTemplate(elenco, animated: true, completion: nil)
@@ -89,6 +107,7 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
         osservatore = nil
         caricamento?.cancel()
         attesaRegione?.cancel()
+        calcoloPercorso?.cancel()
     }
 
     /// «Distributori · Benzina self»: il titolo della sezione, come la testata dell'app.
@@ -177,8 +196,10 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
             return
         }
         mappa.title = titoloSezione()
-        let prima = conPrezzo.first { $0.impianto.id == sceltoD?.impianto.id } ?? conPrezzo[0]
-        mettiSullaMappa(prima)
+        if percorso == nil {
+            let prima = conPrezzo.first { $0.impianto.id == sceltoD?.impianto.id } ?? conPrezzo[0]
+            mettiSullaMappa(prima)
+        }
         aggiornaElenco()
     }
 
@@ -186,7 +207,7 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
     private func mettiSullaMappa(_ d: Distributore) {
         sceltoD = d
         scelto = d.impianto.id
-        let numero = (distributori.filter { $0.prezzo != nil }.firstIndex { $0.impianto.id == d.impianto.id } ?? 0) + 1
+        let numero = (listaAttuale.filter { $0.prezzo != nil }.firstIndex { $0.impianto.id == d.impianto.id } ?? 0) + 1
         puntiMostrati = [d]
         ignoraRegioneFinoA = Date().addingTimeInterval(2)
         mappa.setPointsOfInterest([puntoDiInteresse(d, numero: numero, evidenziato: true)], selectedIndex: NSNotFound)
@@ -206,7 +227,7 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
         guard let elenco else { return }
         elenco.emptyViewTitleVariants = [titolo]
         elenco.emptyViewSubtitleVariants = sottotitolo.isEmpty ? [] : [sottotitolo]
-        if distributori.isEmpty { elenco.updateSections([]) }
+        if listaAttuale.isEmpty { elenco.updateSections([rigaPercorso()]) }
     }
 
     // MARK: € Più basso e Più vicino
@@ -214,8 +235,8 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
     /// Come i pulsanti in basso a sinistra dell'app: sceglie il distributore, lo mette al numero 1
     /// con il segnaposto evidenziato e apre la sua scheda (con Naviga). Niente voce né domanda.
     private func scegli(piuVicino: Bool) {
-        guard let d = piuVicino ? Logica.piuVicino(distributori) : Logica.piuEconomico(distributori) else {
-            avviso("Nessun prezzo recente \(Preferenze.attuali.descrizione.lowercased()) qui vicino")
+        guard let d = piuVicino ? Logica.piuVicino(listaAttuale) : Logica.piuEconomico(listaAttuale) else {
+            avviso("Nessun prezzo recente \(Preferenze.attuali.descrizione.lowercased()) \(percorso == nil ? "qui vicino" : "sul percorso")")
             return
         }
         mostraDettagli(d)
@@ -352,11 +373,17 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
     /// Tutti i distributori trovati, dal più economico, con lo stesso numero e colore dei segnaposti.
     private func aggiornaElenco() {
         guard let elenco else { return }
-        let massimo = min(righeElenco, CPListTemplate.maximumItemCount)
-        let righe = distributori.filter { $0.prezzo != nil }.prefix(massimo).enumerated().map { i, d -> CPListItem in
+        let massimo = min(righeElenco, CPListTemplate.maximumItemCount - 1)
+        let righe = listaAttuale.filter { $0.prezzo != nil }.prefix(massimo).enumerated().map { i, d -> CPListItem in
             let imp = d.impianto
+            let dove: String
+            if let km = percorso?.km[imp.id] {
+                dove = "km \(Int(km.rounded())) del percorso · \(Logica.formattaDistanza(d.distanza)) dalla strada"
+            } else {
+                dove = Logica.formattaDistanza(d.distanza)
+            }
             let riga = CPListItem(text: "\(Logica.formattaPrezzo(d.prezzo)) € · \(Logica.titolo(imp))",
-                                  detailText: "\(Logica.formattaDistanza(d.distanza)) · \(Logica.indirizzo(imp))",
+                                  detailText: "\(dove) · \(Logica.indirizzo(imp))",
                                   image: Disegni.numero(i + 1, colore: Disegni.colore(d.fascia)))
             riga.accessoryType = .disclosureIndicator
             riga.handler = { [weak self] _, fatto in
@@ -367,9 +394,140 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
             }
             return riga
         }
-        elenco.emptyViewTitleVariants = ["Nessun prezzo \(Preferenze.attuali.descrizione.lowercased()) qui vicino"]
-        elenco.updateSections([CPListSection(items: righe, header: "\(Preferenze.attuali.descrizione) · dal più economico",
-                                             sectionIndexTitle: nil)])
+        let dove = percorso.map { "sul percorso verso \($0.nome)" } ?? "qui vicino"
+        elenco.emptyViewTitleVariants = ["Nessun prezzo \(Preferenze.attuali.descrizione.lowercased()) \(dove)"]
+        let titolo = percorso.map { "Verso \($0.nome) · \(Preferenze.attuali.descrizione) · dal più economico" }
+            ?? "\(Preferenze.attuali.descrizione) · dal più economico"
+        elenco.updateSections([rigaPercorso(), CPListSection(items: righe, header: titolo, sectionIndexTitle: nil)])
+    }
+
+    // MARK: Lungo il percorso
+
+    /// Prima riga dell'Elenco: «Lungo il percorso» apre la ricerca della destinazione; con un percorso
+    /// attivo, toccandola si torna ai distributori vicini.
+    private func rigaPercorso() -> CPListSection {
+        let riga: CPListItem
+        if let percorso {
+            riga = CPListItem(text: "✕ Esci dal percorso verso \(percorso.nome)",
+                              detailText: "Torna ai distributori vicini", image: UIImage(systemName: "xmark.circle"))
+            riga.handler = { [weak self] _, fatto in
+                Task { @MainActor in
+                    self?.esciDalPercorso()
+                    fatto()
+                }
+            }
+        } else {
+            riga = CPListItem(text: "Lungo il percorso", detailText: "Dove vai? I distributori sulla strada",
+                              image: UIImage(systemName: "arrow.triangle.turn.up.right.diamond"))
+            riga.accessoryType = .disclosureIndicator
+            riga.handler = { [weak self] _, fatto in
+                Task { @MainActor in
+                    if let self { self.sopraElenco(self.ricerca) }
+                    fatto()
+                }
+            }
+        }
+        return CPListSection(items: [riga])
+    }
+
+    private func esciDalPercorso() {
+        calcoloPercorso?.cancel()
+        percorso = nil
+        sceltoD = nil
+        if let primo = distributori.first(where: { $0.prezzo != nil }) { mettiSullaMappa(primo) }
+        aggiornaElenco()
+    }
+
+    nonisolated func searchTemplate(_ searchTemplate: CPSearchTemplate, updatedSearchText searchText: String,
+                                    completionHandler: @escaping ([CPListItem]) -> Void) {
+        Task { @MainActor in completionHandler(await self.luoghi(searchText)) }
+    }
+
+    nonisolated func searchTemplate(_ searchTemplate: CPSearchTemplate, selectedResult item: CPListItem,
+                                    completionHandler: @escaping () -> Void) {
+        Task { @MainActor in
+            if let luogo = item.userInfo as? MKMapItem { self.percorsoVerso(luogo) }
+            completionHandler()
+        }
+    }
+
+    /// Destinazioni trovate con le mappe di Apple, preferendo quelle vicine.
+    private func luoghi(_ testo: String) async -> [CPListItem] {
+        let testo = testo.trimmingCharacters(in: .whitespaces)
+        guard testo.count >= 3 else { return [] }
+        let richiesta = MKLocalSearch.Request()
+        richiesta.naturalLanguageQuery = testo
+        if let qui = Posizione.condivisa.ultima {
+            richiesta.region = MKCoordinateRegion(center: qui.coordinate, latitudinalMeters: 300_000, longitudinalMeters: 300_000)
+        }
+        guard let risposta = try? await MKLocalSearch(request: richiesta).start() else { return [] }
+        return risposta.mapItems.prefix(8).map { luogo in
+            let p = luogo.placemark
+            let dettaglio = [p.thoroughfare, p.locality, p.administrativeArea].compactMap { $0 }.joined(separator: ", ")
+            let voce = CPListItem(text: luogo.name ?? testo, detailText: dettaglio.isEmpty ? nil : dettaglio)
+            voce.userInfo = luogo
+            return voce
+        }
+    }
+
+    /// Calcola il percorso in auto (Mappe di Apple) e mette nell'Elenco i distributori lungo la strada,
+    /// come RicercaComando.sulPercorso del comando Siri: prima entro la distanza scelta nell'app, poi fino a 5 km.
+    private func percorsoVerso(_ luogo: MKMapItem) {
+        let nome = luogo.name ?? "destinazione"
+        controller.pop(to: elenco, animated: true, completion: nil)
+        guard let qui = Posizione.condivisa.ultima else {
+            avviso("Posizione non disponibile")
+            return
+        }
+        elenco.updateSections([rigaPercorso()])
+        elenco.emptyViewTitleVariants = ["Cerco i distributori verso \(nome)…"]
+        calcoloPercorso?.cancel()
+        calcoloPercorso = Task { [weak self] in
+            let richiesta = MKDirections.Request()
+            richiesta.source = MKMapItem(placemark: MKPlacemark(coordinate: qui.coordinate))
+            richiesta.destination = luogo
+            richiesta.transportType = .automobile
+            if Preferenze.evitaAutostrade { richiesta.highwayPreference = .avoid }
+            guard let strada = try? await MKDirections(request: richiesta).calculate().routes.first else {
+                self?.fallito("Non riesco a calcolare il percorso verso \(nome)")
+                return
+            }
+            let linea = strada.polyline
+            var coordinate = [CLLocationCoordinate2D](repeating: kCLLocationCoordinate2DInvalid, count: linea.pointCount)
+            linea.getCoordinates(&coordinate, range: NSRange(location: 0, length: linea.pointCount))
+            let tracciato = Percorso(coordinate.map { Percorso.Punto(lat: $0.latitude, lon: $0.longitude) })
+            let pref = Preferenze.attuali
+            let marchi = Preferenze.marchi
+            let fascia = Preferenze.fasciaPercorso
+            for f in [fascia, 2000, 5000].filter({ $0 >= fascia }) {
+                guard let impianti = try? await ArchivioPrezzi.condiviso.impianti(scegli: { passo in
+                    tracciato.tessere(fascia: f, passo: passo)
+                }) else {
+                    self?.fallito("Prezzi non raggiungibili")
+                    return
+                }
+                guard let self, !Task.isCancelled else { return }
+                let lungo = tracciato.distributori(impianti, fascia: f, carburante: pref.carburante, modo: pref.modo)
+                    .filter { marchi == nil || marchi!.contains(Logica.gruppoMarchio($0.d.impianto.bandiera)) }
+                if lungo.contains(where: { $0.d.prezzo != nil }) {
+                    var km: [String: Double] = [:]
+                    for x in lungo { km[x.d.impianto.id] = x.km }
+                    self.percorso = PercorsoAttivo(nome: nome, lista: Logica.ordinaPerPrezzo(lungo.map(\.d)), km: km)
+                    self.sceltoD = nil
+                    if let primo = self.listaAttuale.first(where: { $0.prezzo != nil }) { self.mettiSullaMappa(primo) }
+                    self.aggiornaElenco()
+                    return
+                }
+            }
+            self?.fallito("Lungo la strada verso \(nome) non trovo distributori con il prezzo")
+        }
+    }
+
+    private func fallito(_ testo: String) {
+        guard !Task.isCancelled else { return }
+        percorso = nil
+        aggiornaElenco()
+        avviso(testo)
     }
 
     // MARK: Pagina Scelte
