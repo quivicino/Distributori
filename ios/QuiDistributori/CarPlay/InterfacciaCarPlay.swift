@@ -6,7 +6,7 @@ import MapKit
 ///
 /// Prima pagina: l'Elenco a tutto schermo, dal più economico, con «€ Più basso» e «Più vicino» a sinistra
 /// e «Mappa» e «Scelte» a destra. Tocco su una riga (o «€ Più basso» / «Più vicino»): si apre «Tutti i prezzi»
-/// con Naviga. La mappa è una pagina secondaria (6 segnaposti numerati, legenda delle fasce nel riquadro).
+/// con Naviga e Mappa. La mappa è una pagina secondaria con un solo punto: quello scelto.
 /// Fueling ha al massimo 3 schermate impilate: «Cosa cerchi?» › Elenco › una fra Mappa, Scelte, Tutti i prezzi.
 /// In auto niente voce (scelta di paolo, 16/12): Siri e i Comandi Rapidi dell'iPhone restano com'erano.
 @MainActor
@@ -36,6 +36,9 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
     private let puntiSullaMappa = 6
     /// Il distributore scelto con «€ Più basso» o «Più vicino»: numero 1, segnaposto evidenziato.
     private var scelto: String?
+    /// La mappa mostra un solo distributore: quello scelto (riga toccata, «€ Più basso», «Più vicino»),
+    /// all'inizio il più economico. Con un punto solo CarPlay non raggruppa e il riquadro ha una riga.
+    private var sceltoD: Distributore?
     /// Righe della pagina Elenco (CarPlay ne accetta un numero limitato).
     private let righeElenco = 12
 
@@ -48,7 +51,7 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
     // MARK: Avvio e chiusura
 
     func avvia() {
-        // Mappa: pagina secondaria, senza pulsanti propri (il titolo del riquadro è la legenda)
+        // Mappa: pagina secondaria con il solo distributore scelto
         mappa = CPPointOfInterestTemplate(title: titoloSezione(), pointsOfInterest: [], selectedIndex: NSNotFound)
         mappa.pointOfInterestDelegate = self
 
@@ -90,19 +93,6 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
 
     /// «Distributori · Benzina self»: il titolo della sezione, come la testata dell'app.
     private func titoloSezione() -> String { "Distributori · \(Preferenze.attuali.descrizione)" }
-
-    /// Titolo del riquadro sulla mappa: la legenda delle tre fasce di prezzo della zona,
-    /// «🟢 ≤ 1,749  🟡 ≤ 1,799  🔴 oltre». Le fasce si calcolano su tutta la zona, quindi cambiano da posto a posto.
-    private func legenda() -> String {
-        let conPrezzo = distributori.filter { $0.prezzo != nil }
-        let maxVerde = conPrezzo.filter { $0.fascia == .economico }.compactMap(\.prezzo).max()
-        let maxGiallo = conPrezzo.filter { $0.fascia == .medio }.compactMap(\.prezzo).max()
-        var parti: [String] = []
-        if let maxVerde { parti.append("🟢≤\(Logica.formattaPrezzo(maxVerde))") }
-        if let maxGiallo { parti.append("🟡≤\(Logica.formattaPrezzo(maxGiallo))") }
-        if conPrezzo.contains(where: { $0.fascia == .caro }) { parti.append("🔴>") }
-        return parti.count < 2 ? titoloSezione() : parti.joined(separator: " ")
-    }
 
     // MARK: Posizione e mappa
 
@@ -186,10 +176,20 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
             aggiornaElenco()
             return
         }
-        scelto = nil
-        mappa.title = legenda()
-        mostraPunti(Array(conPrezzo.prefix(puntiSullaMappa)), selezionato: nil)
+        mappa.title = titoloSezione()
+        let prima = conPrezzo.first { $0.impianto.id == sceltoD?.impianto.id } ?? conPrezzo[0]
+        mettiSullaMappa(prima)
         aggiornaElenco()
+    }
+
+    /// Il distributore scelto è l'unico punto sulla mappa, con il suo numero dell'Elenco.
+    private func mettiSullaMappa(_ d: Distributore) {
+        sceltoD = d
+        scelto = d.impianto.id
+        let numero = (distributori.filter { $0.prezzo != nil }.firstIndex { $0.impianto.id == d.impianto.id } ?? 0) + 1
+        puntiMostrati = [d]
+        ignoraRegioneFinoA = Date().addingTimeInterval(2)
+        mappa.setPointsOfInterest([puntoDiInteresse(d, numero: numero, evidenziato: true)], selectedIndex: NSNotFound)
     }
 
     private func mostraPunti(_ lista: [Distributore], selezionato: Int?) {
@@ -218,11 +218,6 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
             avviso("Nessun prezzo recente \(Preferenze.attuali.descrizione.lowercased()) qui vicino")
             return
         }
-        var lista = puntiMostrati.filter { $0.impianto.id != d.impianto.id }
-        lista.insert(d, at: 0)
-        if lista.count > puntiSullaMappa { lista.removeLast() }
-        scelto = d.impianto.id
-        mostraPunti(lista, selezionato: 0)
         mostraDettagli(d)
     }
 
@@ -302,6 +297,7 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
     }
 
     private func mostraDettagli(_ d: Distributore) {
+        mettiSullaMappa(d)
         let imp = d.impianto
         var righe: [CPInformationItem] = [
             CPInformationItem(title: "Distanza",
@@ -319,8 +315,11 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
         let naviga = CPTextButton(title: "Naviga", textStyle: .confirm) { [weak self] _ in
             Task { @MainActor in self?.naviga(verso: d) }
         }
+        let sullaMappa = CPTextButton(title: "Mappa", textStyle: .normal) { [weak self] _ in
+            Task { @MainActor in self?.apriMappa() }
+        }
         let dettagli = CPInformationTemplate(title: Logica.titolo(imp), layout: .leading,
-                                             items: Array(righe.prefix(10)), actions: [naviga])
+                                             items: Array(righe.prefix(10)), actions: [naviga, sullaMappa])
         sopraElenco(dettagli)
     }
 
