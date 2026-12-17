@@ -98,10 +98,10 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
         let maxVerde = conPrezzo.filter { $0.fascia == .economico }.compactMap(\.prezzo).max()
         let maxGiallo = conPrezzo.filter { $0.fascia == .medio }.compactMap(\.prezzo).max()
         var parti: [String] = []
-        if let maxVerde { parti.append("🟢 ≤ \(Logica.formattaPrezzo(maxVerde))") }
-        if let maxGiallo { parti.append("🟡 ≤ \(Logica.formattaPrezzo(maxGiallo))") }
-        if conPrezzo.contains(where: { $0.fascia == .caro }) { parti.append("🔴 oltre") }
-        return parti.count < 2 ? titoloSezione() : parti.joined(separator: "  ")
+        if let maxVerde { parti.append("🟢≤\(Logica.formattaPrezzo(maxVerde))") }
+        if let maxGiallo { parti.append("🟡≤\(Logica.formattaPrezzo(maxGiallo))") }
+        if conPrezzo.contains(where: { $0.fascia == .caro }) { parti.append("🔴>") }
+        return parti.count < 2 ? titoloSezione() : parti.joined(separator: " ")
     }
 
     // MARK: Posizione e mappa
@@ -330,7 +330,7 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
     private func apriElenco() {
         aggiornaElenco()
         guard controller.topTemplate !== elenco else { return }
-        controller.pushTemplate(elenco, animated: true, completion: nil)
+        sopraLaMappa(elenco)
     }
 
     /// Tutti i distributori trovati, dal più economico, con lo stesso numero e colore dei segnaposti.
@@ -345,7 +345,7 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
             riga.accessoryType = .disclosureIndicator
             riga.handler = { [weak self] _, fatto in
                 Task { @MainActor in
-                    self?.mostraDettagli(d)
+                    self?.mostraSullaMappa(d)
                     fatto()
                 }
             }
@@ -358,10 +358,39 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
 
     // MARK: Pagina Scelte
 
+    /// Fueling: CarPlay accetta al massimo 3 schermate una sopra l'altra («Cosa cerchi?», Mappa e una terza),
+    /// altrimenti l'app si chiude. Elenco e Scelte sono quindi tutte e due la terza: da Elenco a Scelte
+    /// si toglie l'Elenco e si apre Scelte, e la freccia ‹ di Scelte riporta alla Mappa.
     private func apriImpostazioni() {
         aggiornaImpostazioni()
         guard controller.topTemplate !== impostazioni else { return }
-        controller.pushTemplate(impostazioni, animated: true, completion: nil)
+        sopraLaMappa(impostazioni)
+    }
+
+    /// Apre la schermata come terza, sopra la Mappa, togliendo prima quella che c'era.
+    private func sopraLaMappa(_ t: CPTemplate) {
+        if controller.topTemplate === mappa {
+            controller.pushTemplate(t, animated: true, completion: nil)
+        } else {
+            controller.pop(to: mappa, animated: false) { [weak self] _, _ in
+                Task { @MainActor in self?.controller.pushTemplate(t, animated: true, completion: nil) }
+            }
+        }
+    }
+
+    /// Tocco su una riga dell'Elenco: torna alla Mappa con quel distributore selezionato (si apre la sua scheda).
+    private func mostraSullaMappa(_ d: Distributore) {
+        controller.pop(to: mappa, animated: true) { [weak self] _, _ in
+            Task { @MainActor in
+                guard let self else { return }
+                var lista = self.puntiMostrati
+                if !lista.contains(where: { $0.impianto.id == d.impianto.id }) {
+                    lista.insert(d, at: 0)
+                    if lista.count > self.puntiSullaMappa { lista.removeLast() }
+                }
+                self.mostraPunti(lista, selezionato: lista.firstIndex { $0.impianto.id == d.impianto.id })
+            }
+        }
     }
 
     private func aggiornaImpostazioni() {

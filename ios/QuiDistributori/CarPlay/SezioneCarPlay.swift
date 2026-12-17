@@ -77,10 +77,10 @@ class SezioneCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInterestTemplateD
         let maxVerde = conPrezzo.filter { $0.fascia == .economico }.compactMap(\.prezzo).max()
         let maxGiallo = conPrezzo.filter { $0.fascia == .medio }.compactMap(\.prezzo).max()
         var parti: [String] = []
-        if let maxVerde { parti.append("🟢 ≤ \(prezzoLegenda(maxVerde))") }
-        if let maxGiallo { parti.append("🟡 ≤ \(prezzoLegenda(maxGiallo))") }
-        if conPrezzo.contains(where: { $0.fascia == .caro }) { parti.append("🔴 oltre") }
-        return parti.count < 2 ? titoloMappa : parti.joined(separator: "  ")
+        if let maxVerde { parti.append("🟢≤\(prezzoLegenda(maxVerde))") }
+        if let maxGiallo { parti.append("🟡≤\(prezzoLegenda(maxGiallo))") }
+        if conPrezzo.contains(where: { $0.fascia == .caro }) { parti.append("🔴>") }
+        return parti.count < 2 ? titoloMappa : parti.joined(separator: " ")
     }
 
     func avvia() {
@@ -112,16 +112,43 @@ class SezioneCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInterestTemplateD
         posizioneCambiata()
     }
 
+    /// CarPlay (Fueling) accetta al massimo 3 schermate una sopra l'altra, altrimenti l'app si chiude:
+    /// Elenco, Scelte e Dettagli sono tutte la terza, sopra la Mappa. Si toglie quella che c'era e si apre la nuova.
+    private func sopraLaMappa(_ t: CPTemplate) {
+        if controller.topTemplate === mappa {
+            controller.pushTemplate(t, animated: true, completion: nil)
+        } else {
+            controller.pop(to: mappa, animated: false) { [weak self] _, _ in
+                Task { @MainActor in self?.controller.pushTemplate(t, animated: true, completion: nil) }
+            }
+        }
+    }
+
     private func apriElenco() {
         aggiornaElenco()
         guard controller.topTemplate !== elenco else { return }
-        controller.pushTemplate(elenco, animated: true, completion: nil)
+        sopraLaMappa(elenco)
     }
 
     private func apriScelte() {
         scelte.updateSections(sezioniScelte())
         guard controller.topTemplate !== scelte else { return }
-        controller.pushTemplate(scelte, animated: true, completion: nil)
+        sopraLaMappa(scelte)
+    }
+
+    /// Tocco su una riga dell'Elenco: torna alla Mappa con quel punto selezionato (si apre la sua scheda).
+    private func mostraSullaMappa(_ p: PuntoVicino) {
+        controller.pop(to: mappa, animated: true) { [weak self] _, _ in
+            Task { @MainActor in
+                guard let self else { return }
+                var lista = self.mostrati
+                if !lista.contains(where: { $0.lat == p.lat && $0.lon == p.lon }) {
+                    lista.insert(p, at: 0)
+                    if lista.count > self.puntiSullaMappa { lista.removeLast() }
+                }
+                self.mostraPunti(lista, selezionato: lista.firstIndex { $0.lat == p.lat && $0.lon == p.lon })
+            }
+        }
     }
 
     func ferma() {
@@ -208,7 +235,7 @@ class SezioneCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInterestTemplateD
             riga.accessoryType = .disclosureIndicator
             riga.handler = { [weak self] _, fatto in
                 Task { @MainActor in
-                    if p.conDettagli { self?.mostraDettagli(p) } else { self?.naviga(p) }
+                    self?.mostraSullaMappa(p)
                     fatto()
                 }
             }
@@ -341,7 +368,7 @@ final class InterfacciaParcheggi: SezioneCarPlay {
     override var titolo: String { PreferenzeParcheggi.attuali.descrizione }
     override var nomeSezione: String { "Parcheggi" }
     /// Qui i colori non sono fasce di prezzo ma tipi di parcheggio
-    override func legenda(_ punti: [PuntoVicino]) -> String { "🟢 posto libero  🔵 gratuito  🟡 a pagamento" }
+    override func legenda(_ punti: [PuntoVicino]) -> String { "🟢 libero 🔵 gratis 🟡 €" }
     override var ricaricaDopoMetri: Double { 200 }
     override var testoSenzaPosizione: String { "e consenti l'accesso alla posizione per vedere i parcheggi vicini." }
     override var testoErrore: String { "OpenStreetMap non raggiungibile" }
