@@ -4,14 +4,10 @@ import MapKit
 
 /// La sezione Distributori di Qui Car su CarPlay (si apre da «Cosa cerchi?», vedi SceltaCarPlay).
 ///
-/// Tre pagine in fila, aperte una sopra l'altra: Mappa › Elenco › Scelte. La freccia ‹ di CarPlay in alto
-/// a sinistra torna alla pagina prima (dalla Mappa a «Cosa cerchi?»), il pulsante in alto a destra va alla
-/// pagina dopo. Niente schede: con iOS 26 le schede vanno in alto e nascondono i pulsanti in testata.
-///  - Mappa: al massimo 6 distributori, numerati e colorati per fascia. Il riquadro (non si può togliere:
-///    ogni sua riga è un segnaposto) ha come titolo la legenda delle fasce e righe corte «1 · 1,719 € · 2,4 km».
-///    In testata «€ Più basso» e «Più vicino»: il distributore scelto va al numero 1 e si apre la sua scheda.
-///  - Elenco: tutti i distributori con marchio e indirizzo; toccandone uno si aprono tutti i prezzi.
-///  - Scelte: carburante, self/servito, raggio.
+/// Prima pagina: l'Elenco a tutto schermo, dal più economico, con «€ Più basso» e «Più vicino» a sinistra
+/// e «Mappa» e «Scelte» a destra. Tocco su una riga (o «€ Più basso» / «Più vicino»): si apre «Tutti i prezzi»
+/// con Naviga. La mappa è una pagina secondaria (6 segnaposti numerati, legenda delle fasce nel riquadro).
+/// Fueling ha al massimo 3 schermate impilate: «Cosa cerchi?» › Elenco › una fra Mappa, Scelte, Tutti i prezzi.
 /// In auto niente voce (scelta di paolo, 16/12): Siri e i Comandi Rapidi dell'iPhone restano com'erano.
 @MainActor
 final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInterestTemplateDelegate {
@@ -52,9 +48,13 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
     // MARK: Avvio e chiusura
 
     func avvia() {
+        // Mappa: pagina secondaria, senza pulsanti propri (il titolo del riquadro è la legenda)
         mappa = CPPointOfInterestTemplate(title: titoloSezione(), pointsOfInterest: [], selectedIndex: NSNotFound)
         mappa.pointOfInterestDelegate = self
-        mappa.leadingNavigationBarButtons = [
+
+        // Elenco: la prima pagina della sezione
+        elenco = CPListTemplate(title: "Distributori", sections: [])
+        elenco.leadingNavigationBarButtons = [
             CPBarButton(title: "€ Più basso") { [weak self] _ in
                 Task { @MainActor in self?.scegli(piuVicino: false) }
             },
@@ -62,19 +62,19 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
                 Task { @MainActor in self?.scegli(piuVicino: true) }
             }
         ]
-        mappa.trailingNavigationBarButtons = [CPBarButton(title: "Elenco ›") { [weak self] _ in
-            Task { @MainActor in self?.apriElenco() }
-        }]
-
-        // Il titolo di una lista non si può cambiare dopo: le scelte attuali vanno nell'intestazione della sezione
-        elenco = CPListTemplate(title: "Distributori", sections: [])
-        elenco.trailingNavigationBarButtons = [CPBarButton(title: "Scelte ›") { [weak self] _ in
-            Task { @MainActor in self?.apriImpostazioni() }
-        }]
+        elenco.trailingNavigationBarButtons = [
+            CPBarButton(title: "Mappa") { [weak self] _ in
+                Task { @MainActor in self?.apriMappa() }
+            },
+            CPBarButton(title: "Scelte") { [weak self] _ in
+                Task { @MainActor in self?.apriImpostazioni() }
+            }
+        ]
+        elenco.emptyViewTitleVariants = ["Cerco i distributori…"]
         impostazioni = CPListTemplate(title: "Scelte · Distributori", sections: [])
         aggiornaImpostazioni()
 
-        controller.pushTemplate(mappa, animated: true, completion: nil)
+        controller.pushTemplate(elenco, animated: true, completion: nil)
 
         osservatore = Posizione.condivisa.osserva { [weak self] in self?.posizioneCambiata() }
         Posizione.condivisa.avvia()
@@ -200,9 +200,13 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
         }, selectedIndex: selezionato ?? NSNotFound)
     }
 
-    /// Senza l'elenco, i messaggi vanno nel titolo della mappa.
+    /// I messaggi vanno al posto dell'Elenco e nel titolo della mappa.
     private func mostraMessaggio(_ titolo: String, _ sottotitolo: String) {
         mappa?.title = titolo
+        guard let elenco else { return }
+        elenco.emptyViewTitleVariants = [titolo]
+        elenco.emptyViewSubtitleVariants = sottotitolo.isEmpty ? [] : [sottotitolo]
+        if distributori.isEmpty { elenco.updateSections([]) }
     }
 
     // MARK: € Più basso e Più vicino
@@ -219,6 +223,7 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
         if lista.count > puntiSullaMappa { lista.removeLast() }
         scelto = d.impianto.id
         mostraPunti(lista, selezionato: 0)
+        mostraDettagli(d)
     }
 
     private func avviso(_ testo: String) {
@@ -316,7 +321,7 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
         }
         let dettagli = CPInformationTemplate(title: Logica.titolo(imp), layout: .leading,
                                              items: Array(righe.prefix(10)), actions: [naviga])
-        controller.pushTemplate(dettagli, animated: true, completion: nil)
+        sopraElenco(dettagli)
     }
 
     /// Apre Mappe di Apple sul cruscotto con il percorso verso il distributore.
@@ -325,12 +330,24 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
         scena.open(url, options: nil, completionHandler: nil)
     }
 
-    // MARK: Pagina Elenco
+    // MARK: Pagina Elenco (la prima) e pagine sopra
 
-    private func apriElenco() {
-        aggiornaElenco()
-        guard controller.topTemplate !== elenco else { return }
-        sopraLaMappa(elenco)
+    /// Fueling: CarPlay accetta al massimo 3 schermate una sopra l'altra, compresa «Cosa cerchi?»,
+    /// altrimenti chiude l'app. Quindi «Cosa cerchi?» › Elenco › una sola fra Mappa, Scelte e Tutti i prezzi.
+    private func apriMappa() {
+        guard controller.topTemplate !== mappa else { return }
+        sopraElenco(mappa)
+    }
+
+    /// Apre la schermata come terza, sopra l'Elenco, togliendo prima quella che c'era.
+    private func sopraElenco(_ t: CPTemplate) {
+        if controller.topTemplate === elenco {
+            controller.pushTemplate(t, animated: true, completion: nil)
+        } else {
+            controller.pop(to: elenco, animated: false) { [weak self] _, _ in
+                Task { @MainActor in self?.controller.pushTemplate(t, animated: true, completion: nil) }
+            }
+        }
     }
 
     /// Tutti i distributori trovati, dal più economico, con lo stesso numero e colore dei segnaposti.
@@ -345,7 +362,7 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
             riga.accessoryType = .disclosureIndicator
             riga.handler = { [weak self] _, fatto in
                 Task { @MainActor in
-                    self?.mostraSullaMappa(d)
+                    self?.mostraDettagli(d)
                     fatto()
                 }
             }
@@ -358,39 +375,10 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
 
     // MARK: Pagina Scelte
 
-    /// Fueling: CarPlay accetta al massimo 3 schermate una sopra l'altra («Cosa cerchi?», Mappa e una terza),
-    /// altrimenti l'app si chiude. Elenco e Scelte sono quindi tutte e due la terza: da Elenco a Scelte
-    /// si toglie l'Elenco e si apre Scelte, e la freccia ‹ di Scelte riporta alla Mappa.
     private func apriImpostazioni() {
         aggiornaImpostazioni()
         guard controller.topTemplate !== impostazioni else { return }
-        sopraLaMappa(impostazioni)
-    }
-
-    /// Apre la schermata come terza, sopra la Mappa, togliendo prima quella che c'era.
-    private func sopraLaMappa(_ t: CPTemplate) {
-        if controller.topTemplate === mappa {
-            controller.pushTemplate(t, animated: true, completion: nil)
-        } else {
-            controller.pop(to: mappa, animated: false) { [weak self] _, _ in
-                Task { @MainActor in self?.controller.pushTemplate(t, animated: true, completion: nil) }
-            }
-        }
-    }
-
-    /// Tocco su una riga dell'Elenco: torna alla Mappa con quel distributore selezionato (si apre la sua scheda).
-    private func mostraSullaMappa(_ d: Distributore) {
-        controller.pop(to: mappa, animated: true) { [weak self] _, _ in
-            Task { @MainActor in
-                guard let self else { return }
-                var lista = self.puntiMostrati
-                if !lista.contains(where: { $0.impianto.id == d.impianto.id }) {
-                    lista.insert(d, at: 0)
-                    if lista.count > self.puntiSullaMappa { lista.removeLast() }
-                }
-                self.mostraPunti(lista, selezionato: lista.firstIndex { $0.impianto.id == d.impianto.id })
-            }
-        }
+        sopraElenco(impostazioni)
     }
 
     private func aggiornaImpostazioni() {
