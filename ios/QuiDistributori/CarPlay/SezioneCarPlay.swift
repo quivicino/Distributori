@@ -17,18 +17,16 @@ struct PuntoVicino {
     var dettagli: [(String, String)]
     /// false: toccando la riga si apre subito il navigatore (posti liberi segnalati)
     var conDettagli = true
-    /// Per «Più vicino», «€ Più basso» e la legenda delle fasce
+    /// Per «Più vicino» e «€ Più basso»
     var distanza: Double = 0
     var prezzo: Double? = nil
     var fascia: Fascia = .nd
 }
 
-/// Base delle sezioni Parcheggi e Colonnine su CarPlay, come Distributori: tre pagine in fila aperte sopra
-/// «Cosa cerchi?», Mappa › Elenco › Scelte. La freccia ‹ torna alla pagina prima, il pulsante in alto a destra
-/// va alla pagina dopo. Niente schede (con iOS 26 nascondono i pulsanti in testata).
-/// Mappa con al massimo 6 punti numerati; il titolo del riquadro è la legenda dei colori, le righe sono corte.
-/// In testata «Più vicino» (e «€ Più basso» se la sezione ha i prezzi). Segue la posizione e ricarica quando
-/// ti sposti o cambi le scelte.
+/// Base delle sezioni Parcheggi e Colonnine su CarPlay, come Distributori: prima pagina l'Elenco a tutto
+/// schermo («Più vicino», e «€ Più basso» se la sezione ha i prezzi, a sinistra; «Mappa» e «Scelte» a destra).
+/// Tocco su una riga: dettagli con Naviga e Mappa. Mappa secondaria con il solo punto scelto.
+/// Segue la posizione e ricarica quando ti sposti o cambi le scelte.
 @MainActor
 class SezioneCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInterestTemplateDelegate {
     let scena: CPTemplateApplicationScene
@@ -40,6 +38,8 @@ class SezioneCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInterestTemplateD
     private var trovati: [PuntoVicino] = []
     private var mostrati: [PuntoVicino] = []
     private var messaggioVuoto = ""
+    /// La mappa mostra un solo punto: quello scelto (riga toccata, «Più vicino», «€ Più basso»), all'inizio il primo.
+    private var scelta: PuntoVicino?
     private var osservatore: UUID?
     private var caricamento: Task<Void, Never>?
     private var centroRicerca: CLLocation?
@@ -50,8 +50,6 @@ class SezioneCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInterestTemplateD
     var nomeSezione: String { "" }
     /// true: in testata anche «€ Più basso»
     var conPiuBasso: Bool { false }
-    /// Prezzo scritto nella legenda («49 c»)
-    func prezzoLegenda(_ p: Double) -> String { Logica.formattaPrezzo(p) }
     /// Punti sulla mappa: pochi, perché CarPlay raggruppa quelli vicini in cerchi numerati.
     var puntiSullaMappa: Int { 6 }
     var ricaricaDopoMetri: Double { 300 }
@@ -70,22 +68,13 @@ class SezioneCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInterestTemplateD
     /// «Parcheggi gratuiti», «Colonnine · Veloci»: il nome della sezione con le scelte, come la testata dell'app.
     private var titoloMappa: String { titolo }
 
-    /// Titolo del riquadro della mappa: la legenda dei colori. Di base le tre fasce di prezzo
-    /// («🟢 ≤ 49 c  🟡 ≤ 69 c  🔴 oltre»); senza fasce il titolo della sezione.
-    func legenda(_ punti: [PuntoVicino]) -> String {
-        let conPrezzo = punti.filter { $0.prezzo != nil }
-        let maxVerde = conPrezzo.filter { $0.fascia == .economico }.compactMap(\.prezzo).max()
-        let maxGiallo = conPrezzo.filter { $0.fascia == .medio }.compactMap(\.prezzo).max()
-        var parti: [String] = []
-        if let maxVerde { parti.append("🟢≤\(prezzoLegenda(maxVerde))") }
-        if let maxGiallo { parti.append("🟡≤\(prezzoLegenda(maxGiallo))") }
-        if conPrezzo.contains(where: { $0.fascia == .caro }) { parti.append("🔴>") }
-        return parti.count < 2 ? titoloMappa : parti.joined(separator: " ")
-    }
-
     func avvia() {
+        // Mappa: pagina secondaria con il solo punto scelto
         mappa = CPPointOfInterestTemplate(title: titoloMappa, pointsOfInterest: [], selectedIndex: NSNotFound)
         mappa.pointOfInterestDelegate = self
+
+        // Elenco: la prima pagina della sezione
+        elenco = CPListTemplate(title: nomeSezione, sections: [])
         var pulsanti: [CPBarButton] = []
         if conPiuBasso {
             pulsanti.append(CPBarButton(title: "€ Più basso") { [weak self] _ in
@@ -95,60 +84,52 @@ class SezioneCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInterestTemplateD
         pulsanti.append(CPBarButton(title: "Più vicino") { [weak self] _ in
             Task { @MainActor in self?.scegli(piuVicino: true) }
         })
-        mappa.leadingNavigationBarButtons = pulsanti
-        mappa.trailingNavigationBarButtons = [CPBarButton(title: "Elenco ›") { [weak self] _ in
-            Task { @MainActor in self?.apriElenco() }
-        }]
-
-        elenco = CPListTemplate(title: nomeSezione, sections: [])
-        elenco.trailingNavigationBarButtons = [CPBarButton(title: "Scelte ›") { [weak self] _ in
-            Task { @MainActor in self?.apriScelte() }
-        }]
+        elenco.leadingNavigationBarButtons = pulsanti
+        elenco.trailingNavigationBarButtons = [
+            CPBarButton(title: "Mappa") { [weak self] _ in
+                Task { @MainActor in self?.apriMappa() }
+            },
+            CPBarButton(title: "Scelte") { [weak self] _ in
+                Task { @MainActor in self?.apriScelte() }
+            }
+        ]
+        elenco.emptyViewTitleVariants = ["Cerco…"]
         scelte = CPListTemplate(title: "Scelte · \(nomeSezione)", sections: [])
         scelte.updateSections(sezioniScelte())
 
-        controller.pushTemplate(mappa, animated: true, completion: nil)
+        controller.pushTemplate(elenco, animated: true, completion: nil)
         osservatore = Posizione.condivisa.osserva { [weak self] in self?.posizioneCambiata() }
         posizioneCambiata()
     }
 
-    /// CarPlay (Fueling) accetta al massimo 3 schermate una sopra l'altra, altrimenti l'app si chiude:
-    /// Elenco, Scelte e Dettagli sono tutte la terza, sopra la Mappa. Si toglie quella che c'era e si apre la nuova.
-    private func sopraLaMappa(_ t: CPTemplate) {
-        if controller.topTemplate === mappa {
+    /// CarPlay (Fueling) accetta al massimo 3 schermate una sopra l'altra, altrimenti chiude l'app:
+    /// «Cosa cerchi?» › Elenco › una sola fra Mappa, Scelte e Dettagli. Si toglie quella che c'era e si apre la nuova.
+    private func sopraElenco(_ t: CPTemplate) {
+        if controller.topTemplate === elenco {
             controller.pushTemplate(t, animated: true, completion: nil)
         } else {
-            controller.pop(to: mappa, animated: false) { [weak self] _, _ in
+            controller.pop(to: elenco, animated: false) { [weak self] _, _ in
                 Task { @MainActor in self?.controller.pushTemplate(t, animated: true, completion: nil) }
             }
         }
     }
 
-    private func apriElenco() {
-        aggiornaElenco()
-        guard controller.topTemplate !== elenco else { return }
-        sopraLaMappa(elenco)
+    private func apriMappa() {
+        guard controller.topTemplate !== mappa else { return }
+        sopraElenco(mappa)
     }
 
     private func apriScelte() {
         scelte.updateSections(sezioniScelte())
         guard controller.topTemplate !== scelte else { return }
-        sopraLaMappa(scelte)
+        sopraElenco(scelte)
     }
 
-    /// Tocco su una riga dell'Elenco: torna alla Mappa con quel punto selezionato (si apre la sua scheda).
-    private func mostraSullaMappa(_ p: PuntoVicino) {
-        controller.pop(to: mappa, animated: true) { [weak self] _, _ in
-            Task { @MainActor in
-                guard let self else { return }
-                var lista = self.mostrati
-                if !lista.contains(where: { $0.lat == p.lat && $0.lon == p.lon }) {
-                    lista.insert(p, at: 0)
-                    if lista.count > self.puntiSullaMappa { lista.removeLast() }
-                }
-                self.mostraPunti(lista, selezionato: lista.firstIndex { $0.lat == p.lat && $0.lon == p.lon })
-            }
-        }
+    /// Tocco su una riga dell'Elenco, o «Più vicino» / «€ Più basso»: si aprono i dettagli con Naviga
+    /// (i posti liberi segnalati non hanno dettagli: si apre subito il navigatore).
+    private func apri(_ p: PuntoVicino) {
+        mettiSullaMappa(p)
+        if p.conDettagli { mostraDettagli(p) } else { naviga(p) }
     }
 
     func ferma() {
@@ -203,27 +184,32 @@ class SezioneCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInterestTemplateD
     private func mostra(_ punti: [PuntoVicino], vuoto: String) {
         trovati = punti
         messaggioVuoto = vuoto
-        mappa.title = punti.isEmpty ? vuoto : legenda(punti)
-        mostraPunti(Array(punti.prefix(puntiSullaMappa)), selezionato: nil)
+        mappa.title = punti.isEmpty ? vuoto : titoloMappa
+        if let prima = punti.first(where: { stesso($0, scelta) }) ?? punti.first {
+            mettiSullaMappa(prima)
+        } else {
+            mostrati = []
+            mappa.setPointsOfInterest([], selectedIndex: NSNotFound)
+        }
         aggiornaElenco()
     }
 
-    private func mostraPunti(_ punti: [PuntoVicino], selezionato: Int?) {
-        mostrati = punti
-        mappa.setPointsOfInterest(punti.enumerated().map { i, p in
-            puntoDiInteresse(p, numero: i + 1, evidenziato: i == selezionato)
-        }, selectedIndex: selezionato ?? NSNotFound)
+    private func stesso(_ a: PuntoVicino, _ b: PuntoVicino?) -> Bool { a.lat == b?.lat && a.lon == b?.lon }
+
+    /// Il punto scelto è l'unico sulla mappa, con il suo numero dell'Elenco (niente raggruppamenti).
+    private func mettiSullaMappa(_ p: PuntoVicino) {
+        scelta = p
+        mostrati = [p]
+        let numero = (trovati.firstIndex { stesso($0, p) } ?? 0) + 1
+        mappa.setPointsOfInterest([puntoDiInteresse(p, numero: numero, evidenziato: true)], selectedIndex: NSNotFound)
     }
 
-    /// «Più vicino» e «€ Più basso»: il punto scelto va al numero 1, evidenziato, e si apre la sua scheda.
+    /// «Più vicino» e «€ Più basso»: si apre il punto scelto (dettagli con Naviga) e va sulla mappa.
     private func scegli(piuVicino: Bool) {
         let scelto = piuVicino ? trovati.min { $0.distanza < $1.distanza }
                                : trovati.filter { $0.prezzo != nil }.min { $0.prezzo! < $1.prezzo! }
         guard let scelto else { return }
-        var lista = mostrati.filter { !($0.lat == scelto.lat && $0.lon == scelto.lon) }
-        lista.insert(scelto, at: 0)
-        if lista.count > puntiSullaMappa { lista.removeLast() }
-        mostraPunti(lista, selezionato: 0)
+        apri(scelto)
     }
 
     /// Pagina Elenco: tutti i punti trovati, con lo stesso numero e colore dei segnaposti.
@@ -235,7 +221,7 @@ class SezioneCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInterestTemplateD
             riga.accessoryType = .disclosureIndicator
             riga.handler = { [weak self] _, fatto in
                 Task { @MainActor in
-                    self?.mostraSullaMappa(p)
+                    self?.apri(p)
                     fatto()
                 }
             }
@@ -248,6 +234,10 @@ class SezioneCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInterestTemplateD
     /// Senza l'elenco, i messaggi vanno nel titolo della mappa.
     private func mostraMessaggio(_ titolo: String, _ sottotitolo: String) {
         mappa?.title = titolo
+        guard let elenco else { return }
+        elenco.emptyViewTitleVariants = [titolo]
+        elenco.emptyViewSubtitleVariants = sottotitolo.isEmpty ? [] : [sottotitolo]
+        if trovati.isEmpty { elenco.updateSections([]) }
     }
 
     /// Riga corta nel riquadro («1 · 59 c/kWh · 1,2 km») e segnaposto con lo stesso numero.
@@ -274,8 +264,10 @@ class SezioneCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInterestTemplateD
         let naviga = CPTextButton(title: "Naviga", textStyle: .confirm) { [weak self] _ in
             Task { @MainActor in self?.naviga(p) }
         }
-        controller.pushTemplate(CPInformationTemplate(title: p.titolo, layout: .leading, items: Array(righe), actions: [naviga]),
-                                animated: true, completion: nil)
+        let sullaMappa = CPTextButton(title: "Mappa", textStyle: .normal) { [weak self] _ in
+            Task { @MainActor in self?.apriMappa() }
+        }
+        sopraElenco(CPInformationTemplate(title: p.titolo, layout: .leading, items: Array(righe), actions: [naviga, sullaMappa]))
     }
 
     /// Apre Mappe di Apple sul cruscotto con il percorso verso il punto.
@@ -305,7 +297,6 @@ final class InterfacciaColonnine: SezioneCarPlay {
     override var titolo: String { PreferenzeColonnine.attuali.descrizione }
     override var nomeSezione: String { "Colonnine" }
     override var conPiuBasso: Bool { true }
-    override func prezzoLegenda(_ p: Double) -> String { "\(Colonnine.centesimi(p)) c" }
     override var testoSenzaPosizione: String { "e consenti l'accesso alla posizione per vedere le colonnine vicine." }
     override var testoErrore: String { "Colonnine non raggiungibili" }
 
@@ -367,8 +358,6 @@ final class InterfacciaParcheggi: SezioneCarPlay {
 
     override var titolo: String { PreferenzeParcheggi.attuali.descrizione }
     override var nomeSezione: String { "Parcheggi" }
-    /// Qui i colori non sono fasce di prezzo ma tipi di parcheggio
-    override func legenda(_ punti: [PuntoVicino]) -> String { "🟢 libero 🔵 gratis 🟡 €" }
     override var ricaricaDopoMetri: Double { 200 }
     override var testoSenzaPosizione: String { "e consenti l'accesso alla posizione per vedere i parcheggi vicini." }
     override var testoErrore: String { "OpenStreetMap non raggiungibile" }
