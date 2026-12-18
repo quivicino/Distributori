@@ -5,5 +5,9 @@
 	<!-- Categoria CarPlay "Fueling": funziona solo dopo che Apple ha concesso l'autorizzazione all'account sviluppatore -->
 	<key>com.apple.developer.carplay-fueling</key>
 	<true/>
+	<!-- Categoria CarPlay "EV Charging" (colonnine), concessa da Apple a dicembre 2026: sull'App ID deve essere
+	     attivo anche "CarPlay EV Charging App", altrimenti il profilo non la contiene e la firma non riesce -->
+	<key>com.apple.developer.carplay-charging</key>
+	<true/>
 </dict>
 </plist>

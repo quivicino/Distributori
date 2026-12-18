@@ -73,6 +73,10 @@ if [ "${CARPLAY:-false}" = "true" ]; then
     echo "::error::Il profilo \"$NOME_PROFILO\" non contiene l'autorizzazione CarPlay Fueling."
     exit 1
   fi
+  if ! /usr/libexec/PlistBuddy -c 'Print Entitlements:com.apple.developer.carplay-charging' "$TMP/profilo.plist" > /dev/null 2>&1; then
+    echo "::error::Il profilo \"$NOME_PROFILO\" non contiene l'autorizzazione CarPlay EV Charging: su developer.apple.com › Identifiers › it.quivicino.distributori › Additional Capabilities attivare «CarPlay EV Charging App»."
+    exit 1
+  fi
   for cartella in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
     mkdir -p "$cartella"
     cp "$TMP/profilo.mobileprovision" "$cartella/$UUID_PROFILO.mobileprovision"
