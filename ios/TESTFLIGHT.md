@@ -76,7 +76,8 @@ Apple non inserisce l'autorizzazione CarPlay nella firma automatica: servono un 
 distribuzione e un profilo App Store che la contengano. Non c'è niente da preparare a mano:
 
 1. Una volta sola: su developer.apple.com › Identifiers › *it.quivicino.distributori* ›
-   *Additional Capabilities* deve essere attivo **CarPlay Fueling App** (fatto il 10/12/2026).
+   *Additional Capabilities* devono essere attivi **CarPlay Fueling App** (fatto il 10/12/2026) e
+   **CarPlay EV Charging App** (concessa da Apple a dicembre 2026, per la sezione Colonnine).
 2. Si avvia **Run workflow** con **CarPlay acceso**. Il lavoro crea certificato e profilo con la
    chiave API di App Store Connect (`ios/script/firma_api.py`), firma, carica su TestFlight e alla
    fine cancella il profilo e revoca il certificato. La revoca non tocca le build già caricate.
