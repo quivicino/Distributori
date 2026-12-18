@@ -135,7 +135,8 @@ class MainActivity : Activity() {
             "<b>Qui Car è un'app indipendente e privata.</b> Non è affiliata, approvata o sponsorizzata " +
                 "dal Ministero delle Imprese e del Made in Italy (MIMIT), dal GSE, dalla Piattaforma Unica Nazionale " +
                 "o da altri enti governativi, e non li rappresenta. Mostra dati pubblici (open data) di queste fonti:<br><br>" +
-                "• Prezzi dei carburanti: <a href=\"https://www.mimit.gov.it/it/open-data/elenco-dataset/carburanti-prezzi-praticati-e-anagrafica-degli-impianti\">MIMIT, open data prezzi carburanti</a><br>" +
+                "• Prezzi dei carburanti: <a href=\"https://www.mimit.gov.it/it/open-data/elenco-dataset/carburanti-prezzi-praticati-e-anagrafica-degli-impianti\">MIMIT, open data prezzi carburanti</a> " +
+                "(licenza <a href=\"https://www.dati.gov.it/iodl/2.0/\">IODL 2.0</a>)<br>" +
                 "• Colonnine di ricarica: <a href=\"https://www.piattaformaunicanazionale.it\">Piattaforma Unica Nazionale (PUN)</a><br>" +
                 "• Mappe e parcheggi: <a href=\"https://www.openstreetmap.org/copyright\">© OpenStreetMap contributors</a><br><br>" +
                 "Fa sempre fede il prezzo esposto alla pompa.",
