@@ -37,6 +37,11 @@ actor ArchivioColonnine {
     private var tessere: [String: [Colonnina]] = [:]
 
     func colonnine(lat: Double, lon: Double, raggio: Double) async throws -> [Colonnina] {
+        try await colonnine { passo in Logica.tessereNelRaggio(lat: lat, lon: lon, raggio: raggio, passo: passo) }
+    }
+
+    /// Colonnine delle tessere scelte in base al passo della griglia (per esempio quelle lungo un percorso).
+    func colonnine(scegli: (Double) -> [String]) async throws -> [Colonnina] {
         if indice == nil || Date().timeIntervalSince(indiceLetto) > 15 * 60 {
             let dati = try await Rete.scarica(Colonnine.dati.appendingPathComponent("indice.json"), timeout: 10)
             let nuovo = try JSONDecoder().decode(Indice.self, from: dati)
@@ -45,8 +50,7 @@ actor ArchivioColonnine {
             indiceLetto = Date()
         }
         let esistenti = Set(indice?.tessere ?? [])
-        let nomi = Logica.tessereNelRaggio(lat: lat, lon: lon, raggio: raggio, passo: indice?.passo ?? 0.25)
-            .filter { esistenti.contains($0) }
+        let nomi = scegli(indice?.passo ?? 0.25).filter { esistenti.contains($0) }
         for nome in nomi where tessere[nome] == nil {
             let dati = try await Rete.scarica(Colonnine.dati.appendingPathComponent(nome), timeout: 15)
             tessere[nome] = try Colonnine.tessera(dati)

@@ -11,10 +11,18 @@ import MapKit
 /// «Lungo il percorso» (prima riga dell'Elenco): ricerca di CarPlay «Dove vai?», poi l'Elenco mostra i distributori
 /// lungo la strada (come il pulsante Percorso della web app e il comando Siri «Distributore sul percorso»).
 /// In auto niente voce (scelta di paolo, 16/12): Siri e i Comandi Rapidi dell'iPhone restano com'erano.
+/// Con «Pagina iniziale: Mappa + menu» (Scelte, vedi PaginaIniziale) la prima pagina è invece la Mappa con fino a 6
+/// distributori numerati come nell'Elenco, «€ Più basso» e «Più vicino» a sinistra, «Elenco» e «Scelte» a destra;
+/// toccando una riga dell'Elenco si torna alla Mappa con quel distributore selezionato.
 @MainActor
-final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInterestTemplateDelegate, CPSearchTemplateDelegate {
+final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInterestTemplateDelegate {
     private let scena: CPTemplateApplicationScene
     private let controller: CPInterfaceController
+    var riapri: (() -> Void)?
+    /// true: la sezione parte dalla Mappa + menu; false: dall'Elenco
+    private var conMappa = false
+    /// La prima pagina della sezione, sopra «Cosa cerchi?»
+    private var radice: CPTemplate { conMappa ? mappa : elenco }
 
     private(set) var mappa: CPPointOfInterestTemplate!
     private var elenco: CPListTemplate!
@@ -52,7 +60,7 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
         let km: [String: Double]
     }
     private var percorso: PercorsoAttivo?
-    private var ricerca: CPSearchTemplate!
+    private let ricerca = RicercaDestinazione()
     private var calcoloPercorso: Task<Void, Never>?
 
     /// I distributori dell'Elenco e di € Più basso / Più vicino: quelli sul percorso, se c'è, o quelli vicini.
@@ -67,13 +75,13 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
     // MARK: Avvio e chiusura
 
     func avvia() {
-        // Mappa: pagina secondaria con il solo distributore scelto
+        conMappa = PaginaIniziale.conMappa(scena)
+        // Mappa: prima pagina (Mappa + menu) o pagina secondaria con il solo distributore scelto (Elenco)
         mappa = CPPointOfInterestTemplate(title: titoloSezione(), pointsOfInterest: [], selectedIndex: NSNotFound)
         mappa.pointOfInterestDelegate = self
 
-        // Elenco: la prima pagina della sezione
         elenco = CPListTemplate(title: "Distributori", sections: [])
-        elenco.leadingNavigationBarButtons = [
+        let pulsanti = [
             CPBarButton(title: "€ Più basso") { [weak self] _ in
                 Task { @MainActor in self?.scegli(piuVicino: false) }
             },
@@ -81,21 +89,32 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
                 Task { @MainActor in self?.scegli(piuVicino: true) }
             }
         ]
-        elenco.trailingNavigationBarButtons = [
-            CPBarButton(title: "Mappa") { [weak self] _ in
-                Task { @MainActor in self?.apriMappa() }
-            },
-            CPBarButton(title: "Scelte") { [weak self] _ in
-                Task { @MainActor in self?.apriImpostazioni() }
-            }
-        ]
+        let scelteBottone = CPBarButton(title: "Scelte") { [weak self] _ in
+            Task { @MainActor in self?.apriImpostazioni() }
+        }
+        if conMappa {
+            mappa.leadingNavigationBarButtons = pulsanti
+            mappa.trailingNavigationBarButtons = [
+                CPBarButton(title: "Elenco") { [weak self] _ in
+                    Task { @MainActor in self?.apriElenco() }
+                },
+                scelteBottone
+            ]
+        } else {
+            elenco.leadingNavigationBarButtons = pulsanti
+            elenco.trailingNavigationBarButtons = [
+                CPBarButton(title: "Mappa") { [weak self] _ in
+                    Task { @MainActor in self?.apriMappa() }
+                },
+                scelteBottone
+            ]
+        }
         elenco.emptyViewTitleVariants = ["Cerco i distributori…"]
         impostazioni = CPListTemplate(title: "Scelte · Distributori", sections: [])
-        ricerca = CPSearchTemplate()
-        ricerca.delegate = self
+        ricerca.scelto = { [weak self] luogo in self?.percorsoVerso(luogo) }
         aggiornaImpostazioni()
 
-        controller.pushTemplate(elenco, animated: true, completion: nil)
+        controller.pushTemplate(radice, animated: true, completion: nil)
 
         osservatore = Posizione.condivisa.osserva { [weak self] in self?.posizioneCambiata() }
         Posizione.condivisa.avvia()
@@ -197,20 +216,60 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
         }
         mappa.title = titoloSezione()
         if percorso == nil {
-            let prima = conPrezzo.first { $0.impianto.id == sceltoD?.impianto.id } ?? conPrezzo[0]
-            mettiSullaMappa(prima)
+            if conMappa {
+                // i primi 6 dell'Elenco; il distributore scelto resta selezionato se c'è ancora
+                if sceltoD.map({ s in conPrezzo.contains { $0.impianto.id == s.impianto.id } }) != true { sceltoD = nil }
+                disegnaMappa()
+            } else {
+                let prima = conPrezzo.first { $0.impianto.id == sceltoD?.impianto.id } ?? conPrezzo[0]
+                mettiSullaMappa(prima)
+            }
         }
         aggiornaElenco()
     }
 
-    /// Il distributore scelto è l'unico punto sulla mappa, con il suo numero dell'Elenco.
+    private func numero(_ d: Distributore) -> Int {
+        (listaAttuale.filter { $0.prezzo != nil }.firstIndex { $0.impianto.id == d.impianto.id } ?? 0) + 1
+    }
+
+    /// Elenco: il distributore scelto è l'unico punto sulla mappa, con il suo numero dell'Elenco.
+    /// Mappa + menu: i primi dell'Elenco, con il distributore scelto selezionato.
     private func mettiSullaMappa(_ d: Distributore) {
         sceltoD = d
         scelto = d.impianto.id
-        let numero = (listaAttuale.filter { $0.prezzo != nil }.firstIndex { $0.impianto.id == d.impianto.id } ?? 0) + 1
+        if conMappa {
+            disegnaMappa()
+            return
+        }
         puntiMostrati = [d]
         ignoraRegioneFinoA = Date().addingTimeInterval(2)
-        mappa.setPointsOfInterest([puntoDiInteresse(d, numero: numero, evidenziato: true)], selectedIndex: NSNotFound)
+        mappa.setPointsOfInterest([puntoDiInteresse(d, numero: numero(d), evidenziato: true)], selectedIndex: NSNotFound)
+    }
+
+    /// Mappa + menu: fino a `puntiSullaMappa` distributori con il numero dell'Elenco; quello scelto c'è sempre.
+    private func disegnaMappa() {
+        var lista = Array(listaAttuale.filter { $0.prezzo != nil }.prefix(puntiSullaMappa))
+        if let s = sceltoD, !lista.contains(where: { $0.impianto.id == s.impianto.id }) {
+            if lista.count >= puntiSullaMappa { lista.removeLast() }
+            lista.append(s)
+        }
+        puntiMostrati = lista
+        scelto = sceltoD?.impianto.id
+        ignoraRegioneFinoA = Date().addingTimeInterval(2)
+        let selezionato = sceltoD.flatMap { s in lista.firstIndex { $0.impianto.id == s.impianto.id } }
+        mappa.setPointsOfInterest(lista.map { puntoDiInteresse($0, numero: numero($0), evidenziato: $0.impianto.id == scelto) },
+                                  selectedIndex: selezionato ?? NSNotFound)
+    }
+
+    /// Mappa + menu: si torna alla Mappa con il distributore selezionato (CarPlay apre la sua scheda con Naviga).
+    private func mostraSullaMappa(_ d: Distributore) {
+        mettiSullaMappa(d)
+        if controller.topTemplate !== mappa { controller.pop(to: mappa, animated: true, completion: nil) }
+    }
+
+    /// Tocco su una riga, «€ Più basso», «Più vicino»: Elenco → «Tutti i prezzi»; Mappa + menu → punto selezionato.
+    private func apri(_ d: Distributore) {
+        if conMappa { mostraSullaMappa(d) } else { mostraDettagli(d) }
     }
 
     private func mostraPunti(_ lista: [Distributore], selezionato: Int?) {
@@ -239,7 +298,7 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
             avviso("Nessun prezzo recente \(Preferenze.attuali.descrizione.lowercased()) \(percorso == nil ? "qui vicino" : "sul percorso")")
             return
         }
-        mostraDettagli(d)
+        apri(d)
     }
 
     private func avviso(_ testo: String) {
@@ -337,14 +396,18 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
             Task { @MainActor in self?.naviga(verso: d) }
         }
         let sullaMappa = CPTextButton(title: "Mappa", textStyle: .normal) { [weak self] _ in
-            Task { @MainActor in self?.apriMappa() }
+            Task { @MainActor in
+                guard let self else { return }
+                if self.conMappa { self.mostraSullaMappa(d) } else { self.apriMappa() }
+            }
         }
         let dettagli = CPInformationTemplate(title: Logica.titolo(imp), layout: .leading,
                                              items: Array(righe.prefix(10)), actions: [naviga, sullaMappa])
-        sopraElenco(dettagli)
+        sopraRadice(dettagli)
     }
 
-    /// Apre Mappe di Apple sul cruscotto con il percorso verso il distributore.
+    /// Apre Mappe di Apple sul cruscotto con il percorso verso il distributore
+    /// (se Mappe sta già guidando, propone di aggiungerlo come tappa).
     private func naviga(verso d: Distributore) {
         guard let url = URL(string: "maps://?daddr=\(d.impianto.lat),\(d.impianto.lon)&dirflg=d") else { return }
         scena.open(url, options: nil, completionHandler: nil)
@@ -353,18 +416,24 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
     // MARK: Pagina Elenco (la prima) e pagine sopra
 
     /// Fueling: CarPlay accetta al massimo 3 schermate una sopra l'altra, compresa «Cosa cerchi?»,
-    /// altrimenti chiude l'app. Quindi «Cosa cerchi?» › Elenco › una sola fra Mappa, Scelte e Tutti i prezzi.
+    /// altrimenti chiude l'app. Quindi «Cosa cerchi?» › prima pagina (Elenco o Mappa) › una sola fra le altre.
     private func apriMappa() {
         guard controller.topTemplate !== mappa else { return }
-        sopraElenco(mappa)
+        if conMappa { controller.pop(to: mappa, animated: true, completion: nil) } else { sopraRadice(mappa) }
     }
 
-    /// Apre la schermata come terza, sopra l'Elenco, togliendo prima quella che c'era.
-    private func sopraElenco(_ t: CPTemplate) {
-        if controller.topTemplate === elenco {
+    private func apriElenco() {
+        aggiornaElenco()
+        guard controller.topTemplate !== elenco else { return }
+        if conMappa { sopraRadice(elenco) } else { controller.pop(to: elenco, animated: true, completion: nil) }
+    }
+
+    /// Apre la schermata come terza, sopra la prima pagina, togliendo prima quella che c'era.
+    private func sopraRadice(_ t: CPTemplate) {
+        if controller.topTemplate === radice {
             controller.pushTemplate(t, animated: true, completion: nil)
         } else {
-            controller.pop(to: elenco, animated: false) { [weak self] _, _ in
+            controller.pop(to: radice, animated: false) { [weak self] _, _ in
                 Task { @MainActor in self?.controller.pushTemplate(t, animated: true, completion: nil) }
             }
         }
@@ -388,7 +457,7 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
             riga.accessoryType = .disclosureIndicator
             riga.handler = { [weak self] _, fatto in
                 Task { @MainActor in
-                    self?.mostraDettagli(d)
+                    self?.apri(d)
                     fatto()
                 }
             }
@@ -422,7 +491,7 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
             riga.accessoryType = .disclosureIndicator
             riga.handler = { [weak self] _, fatto in
                 Task { @MainActor in
-                    if let self { self.sopraElenco(self.ricerca) }
+                    if let self { self.sopraRadice(self.ricerca.template) }
                     fatto()
                 }
             }
@@ -438,43 +507,11 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
         aggiornaElenco()
     }
 
-    nonisolated func searchTemplate(_ searchTemplate: CPSearchTemplate, updatedSearchText searchText: String,
-                                    completionHandler: @escaping ([CPListItem]) -> Void) {
-        Task { @MainActor in completionHandler(await self.luoghi(searchText)) }
-    }
-
-    nonisolated func searchTemplate(_ searchTemplate: CPSearchTemplate, selectedResult item: CPListItem,
-                                    completionHandler: @escaping () -> Void) {
-        Task { @MainActor in
-            if let luogo = item.userInfo as? MKMapItem { self.percorsoVerso(luogo) }
-            completionHandler()
-        }
-    }
-
-    /// Destinazioni trovate con le mappe di Apple, preferendo quelle vicine.
-    private func luoghi(_ testo: String) async -> [CPListItem] {
-        let testo = testo.trimmingCharacters(in: .whitespaces)
-        guard testo.count >= 3 else { return [] }
-        let richiesta = MKLocalSearch.Request()
-        richiesta.naturalLanguageQuery = testo
-        if let qui = Posizione.condivisa.ultima {
-            richiesta.region = MKCoordinateRegion(center: qui.coordinate, latitudinalMeters: 300_000, longitudinalMeters: 300_000)
-        }
-        guard let risposta = try? await MKLocalSearch(request: richiesta).start() else { return [] }
-        return risposta.mapItems.prefix(8).map { luogo in
-            let p = luogo.placemark
-            let dettaglio = [p.thoroughfare, p.locality, p.administrativeArea].compactMap { $0 }.joined(separator: ", ")
-            let voce = CPListItem(text: luogo.name ?? testo, detailText: dettaglio.isEmpty ? nil : dettaglio)
-            voce.userInfo = luogo
-            return voce
-        }
-    }
-
     /// Calcola il percorso in auto (Mappe di Apple) e mette nell'Elenco i distributori lungo la strada,
     /// come RicercaComando.sulPercorso del comando Siri: prima entro la distanza scelta nell'app, poi fino a 5 km.
     private func percorsoVerso(_ luogo: MKMapItem) {
         let nome = luogo.name ?? "destinazione"
-        controller.pop(to: elenco, animated: true, completion: nil)
+        if conMappa { sopraRadice(elenco) } else { controller.pop(to: elenco, animated: true, completion: nil) }
         guard let qui = Posizione.condivisa.ultima else {
             avviso("Posizione non disponibile")
             return
@@ -483,19 +520,10 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
         elenco.emptyViewTitleVariants = ["Cerco i distributori verso \(nome)…"]
         calcoloPercorso?.cancel()
         calcoloPercorso = Task { [weak self] in
-            let richiesta = MKDirections.Request()
-            richiesta.source = MKMapItem(placemark: MKPlacemark(coordinate: qui.coordinate))
-            richiesta.destination = luogo
-            richiesta.transportType = .automobile
-            if Preferenze.evitaAutostrade { richiesta.highwayPreference = .avoid }
-            guard let strada = try? await MKDirections(request: richiesta).calculate().routes.first else {
+            guard let tracciato = await RicercaDestinazione.tracciato(da: qui, verso: luogo) else {
                 self?.fallito("Non riesco a calcolare il percorso verso \(nome)")
                 return
             }
-            let linea = strada.polyline
-            var coordinate = [CLLocationCoordinate2D](repeating: kCLLocationCoordinate2DInvalid, count: linea.pointCount)
-            linea.getCoordinates(&coordinate, range: NSRange(location: 0, length: linea.pointCount))
-            let tracciato = Percorso(coordinate.map { Percorso.Punto(lat: $0.latitude, lon: $0.longitude) })
             let pref = Preferenze.attuali
             let marchi = Preferenze.marchi
             let fascia = Preferenze.fasciaPercorso
@@ -535,7 +563,7 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
     private func apriImpostazioni() {
         aggiornaImpostazioni()
         guard controller.topTemplate !== impostazioni else { return }
-        sopraElenco(impostazioni)
+        sopraRadice(impostazioni)
     }
 
     private func aggiornaImpostazioni() {
@@ -552,7 +580,10 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
         impostazioni.updateSections([
             CPListSection(items: carburanti, header: "Carburante", sectionIndexTitle: nil),
             CPListSection(items: modi, header: "Rifornimento", sectionIndexTitle: nil),
-            CPListSection(items: raggi, header: "Raggio di ricerca", sectionIndexTitle: nil)
+            CPListSection(items: raggi, header: "Raggio di ricerca", sectionIndexTitle: nil),
+            PaginaIniziale.sezioneScelte(scena) { [weak self] riaprire in
+                if riaprire { self?.riapri?() } else { self?.aggiornaImpostazioni() }
+            }
         ])
     }
 
