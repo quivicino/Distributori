@@ -5,6 +5,8 @@ import CarPlay
 protocol SezioneCarPlayAttiva: AnyObject {
     func avvia()
     func ferma()
+    /// Riapre la sezione da capo (cambiata la pagina iniziale fra Elenco e Mappa + menu)
+    var riapri: (() -> Void)? { get set }
 }
 
 /// Prima schermata su CarPlay: «Cosa cerchi?». Ogni voce apre la sua sezione sopra questa lista,
@@ -15,6 +17,10 @@ final class SceltaCarPlay: NSObject, CPInterfaceControllerDelegate {
     private let controller: CPInterfaceController
     private var sezione: SezioneCarPlayAttiva?
     private var lista: CPListTemplate?
+    /// Come creare la sezione aperta, per riaprirla con l'altra pagina iniziale
+    private var creaAttuale: (() -> SezioneCarPlayAttiva)?
+    /// true mentre si torna a «Cosa cerchi?» solo per riaprire la sezione: non va chiusa
+    private var riaprendo = false
 
     init(scena: CPTemplateApplicationScene, controller: CPInterfaceController) {
         self.scena = scena
@@ -56,14 +62,30 @@ final class SceltaCarPlay: NSObject, CPInterfaceControllerDelegate {
         v.handler = { [weak self] _, fatto in
             Task { @MainActor in
                 guard let self else { return fatto() }
-                self.sezione?.ferma()
-                let nuova = crea()
-                self.sezione = nuova
-                nuova.avvia()
+                self.creaAttuale = crea
+                self.apriSezione()
                 fatto()
             }
         }
         return v
+    }
+
+    private func apriSezione() {
+        guard let creaAttuale else { return }
+        sezione?.ferma()
+        let nuova = creaAttuale()
+        nuova.riapri = { [weak self] in self?.riapriSezione() }
+        sezione = nuova
+        nuova.avvia()
+    }
+
+    /// Torna a «Cosa cerchi?» senza animazione e riapre la stessa sezione (con le stesse scelte).
+    private func riapriSezione() {
+        guard let lista else { return }
+        riaprendo = true
+        controller.pop(to: lista, animated: false) { [weak self] _, _ in
+            Task { @MainActor in self?.apriSezione() }
+        }
     }
 
     // MARK: CPInterfaceControllerDelegate
@@ -71,7 +93,11 @@ final class SceltaCarPlay: NSObject, CPInterfaceControllerDelegate {
     /// Con la freccia ‹ si torna a «Cosa cerchi?»: la sezione smette di seguire la posizione e di parlare.
     nonisolated func templateDidAppear(_ aTemplate: CPTemplate, animated: Bool) {
         Task { @MainActor in
-            guard aTemplate === self.lista, let s = self.sezione else { return }
+            guard aTemplate === self.lista else {
+                self.riaprendo = false   // la sezione riaperta è comparsa
+                return
+            }
+            guard !self.riaprendo, let s = self.sezione else { return }
             s.ferma()
             self.sezione = nil
         }
