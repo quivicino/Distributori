@@ -16,7 +16,14 @@ concurrency:
 jobs:
   schermate:
     runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        # misure dello schermo CarPlay in pixel: piccolo (come il simulatore normale) e largo
+        schermo: ["800x480", "1920x720"]
     timeout-minutes: 40
+    env:
+      SCHERMO: ${{ matrix.schermo }}
     defaults:
       run:
         working-directory: ios
@@ -80,11 +87,18 @@ jobs:
             end tell
           end tell
           OSA
-          sleep 5
-          # Diagnosi: la finestra delle opzioni CarPlay (misure dello schermo)
-          screencapture -x "$RUNNER_TEMP/foto/_opzioni-carplay.png" || true
-          osascript -e 'tell application "System Events" to tell process "Simulator" to get {name, role description} of UI elements of front window' || true
-          osascript -e 'tell application "System Events" to tell process "Simulator" to get entire contents of front window' 2>&1 | tr ',' '\n' | head -80 || true
+          sleep 4
+          # Finestra delle opzioni CarPlay: larghezza e altezza dello schermo, poi «Run»
+          L=${SCHERMO%x*}; A=${SCHERMO#*x}
+          osascript <<OSA || echo "::warning::misura dello schermo non impostata"
+          tell application "System Events" to tell process "Simulator"
+            set w to front window
+            set value of text field 1 of w to "$L"
+            set value of text field 2 of w to "$A"
+            delay 1
+            click button "Run" of w
+          end tell
+          OSA
           sleep 7
           screencapture -x "$RUNNER_TEMP/foto/_schermo-intero-1.png" || true
           xcrun simctl io "$UDID" screenshot --display=external "$RUNNER_TEMP/foto/_carplay-home.png" || true
@@ -162,7 +176,7 @@ jobs:
           cd "$RUNNER_TEMP/foto" || exit 0
           for f in *.png; do
             sips -s format jpeg -s formatOptions 70 "$f" --out "/tmp/${f%.png}.jpg" >/dev/null 2>&1 || continue
-            echo "FOTO-INIZIO ${f%.png}"
+            echo "FOTO-INIZIO $SCHERMO-${f%.png}"
             base64 -i "/tmp/${f%.png}.jpg" | fold -w 4000
             echo "FOTO-FINE"
           done
@@ -170,5 +184,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: carplay-schermate
+          name: carplay-schermate-${{ matrix.schermo }}
           path: ${{ runner.temp }}/foto
