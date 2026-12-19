@@ -77,6 +77,7 @@ jobs:
       - name: Apri Qui Car su CarPlay e fai il giro
         run: |
           # L'icona di Qui Car sulla schermata CarPlay: la trova confrontandola con l'icona dell'app
+          brew install cliclick
           python3 -m pip install --quiet --break-system-packages opencv-python-headless numpy || python3 -m pip install --quiet opencv-python-headless numpy
           ICONA=$(find QuiDistributori/Assets.xcassets/AppIcon.appiconset -name '*.png' | head -1)
           # posizione e misura della finestra CarPlay sullo schermo del Mac
@@ -96,7 +97,10 @@ jobs:
           sleep 5
           if [ -s "$RUNNER_TEMP/tocco.txt" ]; then
             read X Y < "$RUNNER_TEMP/tocco.txt"
-            osascript -e "tell application \"System Events\" to click at {$X, $Y}" || true
+            # clic vero del mouse (quello di System Events sul Mac di GitHub non funziona)
+            osascript -e 'tell application "Simulator" to activate' || true
+            sleep 1
+            cliclick "c:$X,$Y" || echo "::warning::clic non riuscito"
           fi
           sleep 3
           xcrun simctl io "$UDID" screenshot --display=external "$RUNNER_TEMP/foto/_dopo-tocco.png" || true
@@ -120,6 +124,19 @@ jobs:
       - name: Registro dell'app
         if: always()
         run: xcrun simctl spawn "$UDID" log show --last 10m --predicate 'process == "QuiDistributori"' --style compact | tail -200 || true
+
+      # Le foto anche nel registro, in testo (JPEG in base64 fra righe FOTO-INIZIO/FOTO-FINE),
+      # così si possono leggere anche da dove gli Artifacts non si scaricano
+      - name: Foto nel registro
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/foto" || exit 0
+          for f in *.png; do
+            sips -s format jpeg -s formatOptions 70 "$f" --out "/tmp/${f%.png}.jpg" >/dev/null 2>&1 || continue
+            echo "FOTO-INIZIO ${f%.png}"
+            base64 -i "/tmp/${f%.png}.jpg" | fold -w 4000
+            echo "FOTO-FINE"
+          done
 
       - uses: actions/upload-artifact@v4
         if: always()
