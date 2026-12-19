@@ -94,7 +94,9 @@ class SezioneCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInterestTemplateD
         conMappa = PaginaIniziale.conMappa(scena)
         mappa = CPPointOfInterestTemplate(title: titoloMappa, pointsOfInterest: [], selectedIndex: NSNotFound)
         mappa.pointOfInterestDelegate = self
-        elenco = CPListTemplate(title: nomeSezione, sections: [])
+        // Elenco come prima pagina su uno schermo stretto: niente titolo, così i 4 pulsanti in alto ci stanno interi
+        let senzaTitolo = !conMappa && PaginaIniziale.pixel(scena).0 < Int(PaginaIniziale.pixelSchermoGrande)
+        elenco = CPListTemplate(title: senzaTitolo ? nil : nomeSezione, sections: [])
         elenco.emptyViewTitleVariants = ["Cerco…"]
 
         var pulsanti: [CPBarButton] = []

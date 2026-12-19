@@ -80,7 +80,9 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
         mappa = CPPointOfInterestTemplate(title: titoloSezione(), pointsOfInterest: [], selectedIndex: NSNotFound)
         mappa.pointOfInterestDelegate = self
 
-        elenco = CPListTemplate(title: "Distributori", sections: [])
+        // Elenco come prima pagina su uno schermo stretto: niente titolo, così i 4 pulsanti in alto ci stanno interi
+        let senzaTitolo = !conMappa && PaginaIniziale.pixel(scena).0 < Int(PaginaIniziale.pixelSchermoGrande)
+        elenco = CPListTemplate(title: senzaTitolo ? nil : "Distributori", sections: [])
         let pulsanti = [
             CPBarButton(title: "€ Min") { [weak self] _ in
                 Task { @MainActor in self?.scegli(piuVicino: false) }
