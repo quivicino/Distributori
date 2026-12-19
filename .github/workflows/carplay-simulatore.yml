@@ -9,6 +9,10 @@ on:
     paths: ["ios/**", ".github/workflows/carplay-simulatore.yml"]
   workflow_dispatch:
 
+concurrency:
+  group: carplay-simulatore-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   schermate:
     runs-on: macos-15
@@ -129,7 +133,10 @@ jobs:
 
       - name: Registro dell'app
         if: always()
-        run: xcrun simctl spawn "$UDID" log show --last 10m --predicate 'process == "QuiDistributori"' --style compact | tail -200 || true
+        run: |
+          xcrun simctl spawn "$UDID" log show --last 15m --predicate 'process == "QuiDistributori"' --style compact > /tmp/registro.txt || true
+          grep "QUICAR" /tmp/registro.txt | head -50 || true
+          tail -100 /tmp/registro.txt
 
       # Le foto anche nel registro, in testo (JPEG in base64 fra righe FOTO-INIZIO/FOTO-FINE),
       # così si possono leggere anche da dove gli Artifacts non si scaricano
