@@ -491,7 +491,7 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
             riga.accessoryType = .disclosureIndicator
             riga.handler = { [weak self] _, fatto in
                 Task { @MainActor in
-                    if let self { self.sopraRadice(self.ricerca.template) }
+                    if let self { self.sopraRadice(self.ricerca.nuova()) }
                     fatto()
                 }
             }
@@ -558,6 +558,15 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
         avviso(testo)
     }
 
+    func prova(_ pagina: PaginaProva) {
+        switch pagina {
+        case .scelte: apriImpostazioni()
+        case .mappa: apriMappa()
+        case .elenco: apriElenco()
+        case .primo: if let d = listaAttuale.first(where: { $0.prezzo != nil }) { apri(d) }
+        }
+    }
+
     // MARK: Pagina Scelte
 
     private func apriImpostazioni() {
@@ -577,13 +586,14 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
         let raggi = Preferenze.raggiDisponibili.map { r in
             voceScelta("Entro \(Logica.formattaDistanza(r))", attiva: pref.raggioMetri == r) { $0.raggioMetri = r }
         }
+        // Pagina iniziale in cima: CarPlay mostra al massimo 12 righe, le ultime verrebbero tagliate
         impostazioni.updateSections([
-            CPListSection(items: carburanti, header: "Carburante", sectionIndexTitle: nil),
-            CPListSection(items: modi, header: "Rifornimento", sectionIndexTitle: nil),
-            CPListSection(items: raggi, header: "Raggio di ricerca", sectionIndexTitle: nil),
             PaginaIniziale.sezioneScelte(scena) { [weak self] riaprire in
                 if riaprire { self?.riapri?() } else { self?.aggiornaImpostazioni() }
-            }
+            },
+            CPListSection(items: carburanti, header: "Carburante", sectionIndexTitle: nil),
+            CPListSection(items: modi, header: "Rifornimento", sectionIndexTitle: nil),
+            CPListSection(items: raggi, header: "Raggio di ricerca", sectionIndexTitle: nil)
         ])
     }
 

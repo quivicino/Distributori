@@ -5,18 +5,36 @@ import MapKit
 /// «A destinazione» di Parcheggi. Cerca i luoghi con le mappe di Apple, preferendo quelli vicini.
 @MainActor
 final class RicercaDestinazione: NSObject, CPSearchTemplateDelegate {
-    let template = CPSearchTemplate()
+    /// Una schermata di ricerca nuova a ogni apertura (riusare la stessa a volte lasciava la tastiera senza risposta).
+    /// Nota: con l'auto in movimento CarPlay limita la tastiera per sicurezza, è una regola di Apple.
+    private(set) var template = CPSearchTemplate()
     /// Il luogo scelto nella lista dei risultati
     var scelto: ((MKMapItem) -> Void)?
+    private var ricerca: Task<Void, Never>?
 
     override init() {
         super.init()
         template.delegate = self
     }
 
+    /// La schermata da aprire: sempre nuova, con la casella vuota.
+    func nuova() -> CPSearchTemplate {
+        ricerca?.cancel()
+        template = CPSearchTemplate()
+        template.delegate = self
+        return template
+    }
+
     nonisolated func searchTemplate(_ searchTemplate: CPSearchTemplate, updatedSearchText searchText: String,
                                     completionHandler: @escaping ([CPListItem]) -> Void) {
-        Task { @MainActor in completionHandler(await Self.luoghi(searchText)) }
+        Task { @MainActor in
+            // conta solo l'ultima lettera scritta: le ricerche precedenti si fermano
+            self.ricerca?.cancel()
+            self.ricerca = Task { @MainActor in
+                let voci = await Self.luoghi(searchText)
+                completionHandler(Task.isCancelled ? [] : voci)
+            }
+        }
     }
 
     nonisolated func searchTemplate(_ searchTemplate: CPSearchTemplate, selectedResult item: CPListItem,
@@ -105,10 +123,9 @@ enum PaginaIniziale: String, CaseIterable {
     @MainActor static func sezioneScelte(_ scena: CPTemplateApplicationScene, cambiata: @escaping (Bool) -> Void) -> CPListSection {
         let (larghezza, altezza) = pixel(scena)
         let voci = allCases.map { p -> CPListItem in
-            let dettaglio: String? = p == .automatica
-                ? "Ora \(conMappaAutomatica(larghezza) ? "Mappa + menu" : "Elenco") · schermo \(larghezza)×\(altezza)"
-                : nil
-            let v = CPListItem(text: p.nome, detailText: dettaglio, image: Disegni.spunta(scelta == p))
+            // la pagina attuale nel testo della riga (il testo piccolo sotto non sempre si vede)
+            let testo = p == .automatica ? "Automatica (ora \(conMappaAutomatica(larghezza) ? "Mappa + menu" : "Elenco"))" : p.nome
+            let v = CPListItem(text: testo, detailText: nil, image: Disegni.spunta(scelta == p))
             v.handler = { _, fatto in
                 Task { @MainActor in
                     let prima = conMappa(scena)
@@ -119,7 +136,7 @@ enum PaginaIniziale: String, CaseIterable {
             }
             return v
         }
-        return CPListSection(items: voci, header: "Pagina iniziale", sectionIndexTitle: nil)
+        return CPListSection(items: voci, header: "Pagina iniziale · schermo \(larghezza)×\(altezza)", sectionIndexTitle: nil)
     }
 
     private static func conMappaAutomatica(_ larghezza: Int) -> Bool { CGFloat(larghezza) >= pixelSchermoGrande }

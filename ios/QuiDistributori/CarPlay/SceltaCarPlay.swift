@@ -7,6 +7,8 @@ protocol SezioneCarPlayAttiva: AnyObject {
     func ferma()
     /// Riapre la sezione da capo (cambiata la pagina iniziale fra Elenco e Mappa + menu)
     var riapri: (() -> Void)? { get set }
+    /// Apre una pagina della sezione come se l'avessi toccata (giro del simulatore, vedi GiroSimulatore)
+    func prova(_ pagina: PaginaProva)
 }
 
 /// Prima schermata su CarPlay: «Cosa cerchi?». Ogni voce apre la sua sezione sopra questa lista,
@@ -32,7 +34,28 @@ final class SceltaCarPlay: NSObject, CPInterfaceControllerDelegate {
         controller.delegate = self
         mostraScelta()
         Posizione.condivisa.avvia()
+        #if DEBUG
+        if GiroSimulatore.attivo { avviaGiro() }
+        #endif
     }
+
+    #if DEBUG
+    private var crea: [() -> SezioneCarPlayAttiva] = []
+
+    private func avviaGiro() {
+        GiroSimulatore.parti(apri: { [weak self] i in
+            guard let self, i < self.crea.count else { return nil }
+            self.creaAttuale = self.crea[i]
+            self.apriSezione()
+            return self.sezione
+        }, torna: { [weak self] in
+            guard let self, let lista = self.lista else { return }
+            await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+                self.controller.pop(to: lista, animated: false) { _, _ in c.resume() }
+            }
+        })
+    }
+    #endif
 
     func ferma() {
         sezione?.ferma()
@@ -51,6 +74,13 @@ final class SceltaCarPlay: NSObject, CPInterfaceControllerDelegate {
                 InterfacciaColonnine(scena: scena, controller: controller)
             }
         ]
+        #if DEBUG
+        crea = [
+            { [unowned self] in InterfacciaCarPlay(scena: scena, controller: controller) },
+            { [unowned self] in InterfacciaParcheggi(scena: scena, controller: controller) },
+            { [unowned self] in InterfacciaColonnine(scena: scena, controller: controller) }
+        ]
+        #endif
         let nuova = CPListTemplate(title: "Cosa cerchi?", sections: [CPListSection(items: voci)])
         lista = nuova
         controller.setRootTemplate(nuova, animated: false, completion: nil)
