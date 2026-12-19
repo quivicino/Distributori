@@ -105,10 +105,14 @@ enum PaginaIniziale: String, CaseIterable {
 
     /// Larghezza e altezza dello schermo dell'auto in pixel (il lato lungo prima).
     @MainActor static func pixel(_ scena: CPTemplateApplicationScene) -> (Int, Int) {
-        // la misura in punti della finestra dell'auto per la sua scala (nativeBounds dello schermo CarPlay vale 0)
-        let finestra = scena.carWindow.bounds.size
+        // Nelle app CarPlay a modelli carWindow e il suo schermo valgono 0×0: si cerca lo schermo CarPlay
+        // fra quelli collegati all'iPhone; se manca, la finestra dell'auto.
+        let carplay = UIScreen.screens.first { $0.traitCollection.userInterfaceIdiom == .carPlay }
+        let schermo = carplay.map { CGSize(width: $0.bounds.width * $0.scale, height: $0.bounds.height * $0.scale) }
         let scala = max(1, scena.interfaceController.carTraitCollection.displayScale)
-        let s = CGSize(width: finestra.width * scala, height: finestra.height * scala)
+        let finestra = CGSize(width: scena.carWindow.bounds.width * scala, height: scena.carWindow.bounds.height * scala)
+        NSLog("QUICAR_SCHERMO carplay=\(String(describing: schermo)) finestra=\(finestra) schermi=\(UIScreen.screens.map { "\($0.bounds) x\($0.scale) \($0.traitCollection.userInterfaceIdiom.rawValue)" })")
+        let s = (schermo?.width ?? 0) > 0 ? schermo! : finestra
         return (Int(max(s.width, s.height)), Int(min(s.width, s.height)))
     }
 
