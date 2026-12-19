@@ -105,7 +105,10 @@ enum PaginaIniziale: String, CaseIterable {
 
     /// Larghezza e altezza dello schermo dell'auto in pixel (il lato lungo prima).
     @MainActor static func pixel(_ scena: CPTemplateApplicationScene) -> (Int, Int) {
-        let s = scena.carWindow.screen.nativeBounds.size
+        // la misura in punti della finestra dell'auto per la sua scala (nativeBounds dello schermo CarPlay vale 0)
+        let finestra = scena.carWindow.bounds.size
+        let scala = max(1, scena.interfaceController.carTraitCollection.displayScale)
+        let s = CGSize(width: finestra.width * scala, height: finestra.height * scala)
         return (Int(max(s.width, s.height)), Int(min(s.width, s.height)))
     }
 
