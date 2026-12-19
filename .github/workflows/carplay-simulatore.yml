@@ -1,0 +1,188 @@
+name: CarPlay nel simulatore
+
+# Fa girare Qui Car nel simulatore CarPlay di Xcode su un Mac di GitHub e fotografa le pagine
+# (Cosa cerchi?, le tre sezioni con le due pagine iniziali, dettagli, mappa, elenco, scelte).
+# Le foto si scaricano dalla pagina dell'esecuzione, in fondo, alla voce «Artifacts» › carplay-schermate.
+# Usa la versione Debug con il «giro» automatico (ios/QuiDistributori/CarPlay/GiroSimulatore.swift).
+on:
+  pull_request:
+    paths: ["ios/**", ".github/workflows/carplay-simulatore.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: carplay-simulatore-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  schermate:
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        # misure dello schermo CarPlay in pixel: piccolo (come il simulatore normale) e largo
+        schermo: ["800x480", "1920x720"]
+    timeout-minutes: 40
+    env:
+      SCHERMO: ${{ matrix.schermo }}
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Scegli Xcode 26
+        run: |
+          XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | grep -v -i beta | sort -V | tail -1)
+          [ -z "$XC" ] && XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -z "$XC" ]; then echo "::error::Xcode 26 non trovato"; exit 1; fi
+          sudo xcode-select -s "$XC"
+          xcodebuild -version
+
+      - name: Genera il progetto
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Compila per il simulatore (Debug, firma locale con i permessi CarPlay)
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          dev = json.load(sys.stdin)["devices"]
+          print(next(d["udid"] for k, v in dev.items() if "iOS" in k for d in v if d["name"].startswith("iPhone")))')
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcodebuild build -project QuiDistributori.xcodeproj -scheme QuiDistributori -configuration Debug \
+            -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= | tail -5
+          APP=$(ls -d "$RUNNER_TEMP"/dd/Build/Products/Debug-iphonesimulator/*.app | head -1)
+          echo "APP=$APP" >> "$GITHUB_ENV"
+          codesign -d --entitlements - "$APP" || true
+
+      - name: Avvia il simulatore e apri la finestra CarPlay
+        run: |
+          mkdir -p "$RUNNER_TEMP/foto"
+          xcrun simctl boot "$UDID" || true
+          # Opzioni in più per CarPlay (misure dello schermo): da verificare
+          defaults write com.apple.iphonesimulator CarPlayExtraOptions -bool YES
+          open -a Simulator --args -CurrentDeviceUDID "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" "$APP"
+          xcrun simctl privacy "$UDID" grant location-always it.quivicino.distributori || true
+          xcrun simctl privacy "$UDID" grant location it.quivicino.distributori || true
+          # Pavia: distributori, parcheggi e colonnine attorno
+          xcrun simctl location "$UDID" set 45.1847,9.1582 || true
+          sleep 10
+          # Menu del simulatore: I/O › External Displays › CarPlay
+          osascript <<'OSA' || echo "::warning::menu CarPlay non raggiungibile"
+          tell application "Simulator" to activate
+          delay 2
+          tell application "System Events"
+            tell process "Simulator"
+              set ioMenu to menu 1 of menu bar item "I/O" of menu bar 1
+              set voci to menu 1 of menu item "External Displays" of ioMenu
+              if exists menu item "CarPlay" of voci then
+                click menu item "CarPlay" of voci
+              else
+                click menu item "CarPlay…" of voci
+              end if
+            end tell
+          end tell
+          OSA
+          sleep 4
+          # Finestra delle opzioni CarPlay: larghezza e altezza dello schermo, poi «Run»
+          L=${SCHERMO%x*}; A=${SCHERMO#*x}
+          osascript <<OSA || echo "::warning::misura dello schermo non impostata"
+          tell application "System Events" to tell process "Simulator"
+            set w to front window
+            set value of text field 1 of w to "$L"
+            set value of text field 2 of w to "$A"
+            delay 1
+            click button "Run" of w
+          end tell
+          OSA
+          sleep 7
+          screencapture -x "$RUNNER_TEMP/foto/_schermo-intero-1.png" || true
+          xcrun simctl io "$UDID" screenshot --display=external "$RUNNER_TEMP/foto/_carplay-home.png" || true
+          osascript -e 'tell application "System Events" to get {name, position, size} of windows of process "Simulator"' || true
+          # Diagnosi: voci del menu External Displays e preferenze del simulatore
+          osascript -e 'tell application "System Events" to tell process "Simulator" to get name of menu items of menu 1 of menu item "External Displays" of menu 1 of menu bar item "I/O" of menu bar 1' || true
+          osascript -e 'tell application "System Events" to tell process "Simulator" to get name of menu items of menu 1 of menu bar item "I/O" of menu bar 1' || true
+          defaults read com.apple.iphonesimulator | grep -i -A3 carplay || true
+
+      - name: Apri Qui Car su CarPlay e fai il giro
+        run: |
+          # L'icona di Qui Car sulla schermata CarPlay: la trova confrontandola con l'icona dell'app
+          brew install cliclick
+          python3 -m pip install --quiet --break-system-packages opencv-python-headless numpy || python3 -m pip install --quiet opencv-python-headless numpy
+          ICONA=$(find QuiDistributori/Assets.xcassets/AppIcon.appiconset -name '*.png' | head -1)
+          # posizione e misura della finestra CarPlay sullo schermo del Mac
+          FIN=$(osascript -e 'tell application "System Events" to tell process "Simulator"
+            repeat with w in windows
+              if name of w contains "CarPlay" then
+                set p to position of w
+                set s to size of w
+                return ((item 1 of p) as text) & "," & ((item 2 of p) as text) & "," & ((item 1 of s) as text) & "," & ((item 2 of s) as text)
+              end if
+            end repeat
+          end tell' || true)
+          echo "Finestra CarPlay: $FIN"
+          # la schermata CarPlay a volte è ancora nera: riprova finché trova l'icona (fino a 2 minuti)
+          for t in $(seq 1 12); do
+            xcrun simctl io "$UDID" screenshot --display=external "$RUNNER_TEMP/foto/_carplay-home.png" >/dev/null 2>&1 || true
+            if python3 ../.github/scripts/tocca_icona.py "$RUNNER_TEMP/foto/_carplay-home.png" "$ICONA" "$FIN" > "$RUNNER_TEMP/tocco.txt"; then break; fi
+            : > "$RUNNER_TEMP/tocco.txt"
+            sleep 10
+          done
+          cat "$RUNNER_TEMP/tocco.txt"
+          SIMCTL_CHILD_QUICAR_GIRO=1 xcrun simctl launch "$UDID" it.quivicino.distributori
+          sleep 5
+          if [ -s "$RUNNER_TEMP/tocco.txt" ]; then
+            read X Y < "$RUNNER_TEMP/tocco.txt"
+            # clic vero del mouse (quello di System Events sul Mac di GitHub non funziona)
+            osascript -e 'tell application "Simulator" to activate' || true
+            sleep 1
+            cliclick "c:$X,$Y" || echo "::warning::clic non riuscito"
+          fi
+          sleep 3
+          xcrun simctl io "$UDID" screenshot --display=external "$RUNNER_TEMP/foto/_dopo-tocco.png" || true
+          # Foto a ogni passo del giro (il passo attuale è nel file giro.txt dell'app)
+          DATI=$(xcrun simctl get_app_container "$UDID" it.quivicino.distributori data)
+          ULTIMO=""
+          for i in $(seq 1 600); do
+            PASSO=$(cat "$DATI/Documents/giro.txt" 2>/dev/null || true)
+            if [ -n "$PASSO" ] && [ "$PASSO" != "$ULTIMO" ]; then
+              sleep 1
+              xcrun simctl io "$UDID" screenshot --display=external "$RUNNER_TEMP/foto/$PASSO.png" || true
+              echo "foto: $PASSO"
+              ULTIMO="$PASSO"
+              [ "$PASSO" = "99-fine" ] && break
+            fi
+            sleep 0.5
+          done
+          screencapture -x "$RUNNER_TEMP/foto/_schermo-intero-2.png" || true
+          ls "$RUNNER_TEMP/foto"
+
+      - name: Registro dell'app
+        if: always()
+        run: |
+          xcrun simctl spawn "$UDID" log show --last 15m --predicate 'process == "QuiDistributori"' --style compact > /tmp/registro.txt || true
+          grep "QUICAR" /tmp/registro.txt | head -50 || true
+          tail -100 /tmp/registro.txt
+
+      # Le foto anche nel registro, in testo (JPEG in base64 fra righe FOTO-INIZIO/FOTO-FINE),
+      # così si possono leggere anche da dove gli Artifacts non si scaricano
+      - name: Foto nel registro
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/foto" || exit 0
+          for f in *.png; do
+            sips -s format jpeg -s formatOptions 70 "$f" --out "/tmp/${f%.png}.jpg" >/dev/null 2>&1 || continue
+            echo "FOTO-INIZIO $SCHERMO-${f%.png}"
+            base64 -i "/tmp/${f%.png}.jpg" | fold -w 4000
+            echo "FOTO-FINE"
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: carplay-schermate-${{ matrix.schermo }}
+          path: ${{ runner.temp }}/foto

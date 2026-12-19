@@ -94,16 +94,18 @@ class SezioneCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInterestTemplateD
         conMappa = PaginaIniziale.conMappa(scena)
         mappa = CPPointOfInterestTemplate(title: titoloMappa, pointsOfInterest: [], selectedIndex: NSNotFound)
         mappa.pointOfInterestDelegate = self
-        elenco = CPListTemplate(title: nomeSezione, sections: [])
+        // Elenco come prima pagina su uno schermo stretto: niente titolo, così i 4 pulsanti in alto ci stanno interi
+        let senzaTitolo = !conMappa && PaginaIniziale.pixel(scena).0 < Int(PaginaIniziale.pixelSchermoGrande)
+        elenco = CPListTemplate(title: senzaTitolo ? nil : nomeSezione, sections: [])
         elenco.emptyViewTitleVariants = ["Cerco…"]
 
         var pulsanti: [CPBarButton] = []
         if conPiuBasso {
-            pulsanti.append(CPBarButton(title: "€ Più basso") { [weak self] _ in
+            pulsanti.append(CPBarButton(title: "€ Min") { [weak self] _ in
                 Task { @MainActor in self?.scegli(piuVicino: false) }
             })
         }
-        pulsanti.append(CPBarButton(title: "Più vicino") { [weak self] _ in
+        pulsanti.append(CPBarButton(title: "Vicino") { [weak self] _ in
             Task { @MainActor in self?.scegli(piuVicino: true) }
         })
         let scelteBottone = CPBarButton(title: "Scelte") { [weak self] _ in
@@ -164,12 +166,13 @@ class SezioneCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInterestTemplateD
         sopraRadice(scelte)
     }
 
-    /// Le scelte della sezione e, in fondo, la pagina iniziale.
+    /// La pagina iniziale e le scelte della sezione.
     private func tutteLeScelte() -> [CPListSection] {
-        sezioniScelte() + [PaginaIniziale.sezioneScelte(scena) { [weak self] riaprire in
+        // in cima: CarPlay mostra al massimo 12 righe, le ultime verrebbero tagliate
+        [PaginaIniziale.sezioneScelte(scena) { [weak self] riaprire in
             guard let self else { return }
             if riaprire { self.riapri?() } else { self.scelte.updateSections(self.tutteLeScelte()) }
-        }]
+        }] + sezioniScelte()
     }
 
     /// Tocco su una riga dell'Elenco, o «Più vicino» / «€ Più basso».
@@ -262,7 +265,7 @@ class SezioneCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInterestTemplateD
             riga.accessoryType = .disclosureIndicator
             riga.handler = { [weak self] _, fatto in
                 Task { @MainActor in
-                    if let self { self.sopraRadice(self.ricerca.template) }
+                    if let self { self.sopraRadice(self.ricerca.nuova()) }
                     fatto()
                 }
             }
@@ -444,6 +447,15 @@ class SezioneCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInterestTemplateD
     private func naviga(_ p: PuntoVicino) {
         guard let url = URL(string: "maps://?daddr=\(p.lat),\(p.lon)&dirflg=d") else { return }
         scena.open(url, options: nil, completionHandler: nil)
+    }
+
+    func prova(_ pagina: PaginaProva) {
+        switch pagina {
+        case .scelte: apriScelte()
+        case .mappa: apriMappa()
+        case .elenco: apriElenco()
+        case .primo: if let p = trovati.first { apri(p) }
+        }
     }
 
     /// Voce di una lista di scelte con la spunta.
