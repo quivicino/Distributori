@@ -71,11 +71,21 @@ jobs:
           tell application "System Events"
             tell process "Simulator"
               set ioMenu to menu 1 of menu bar item "I/O" of menu bar 1
-              click menu item "CarPlay" of menu 1 of menu item "External Displays" of ioMenu
+              set voci to menu 1 of menu item "External Displays" of ioMenu
+              if exists menu item "CarPlay" of voci then
+                click menu item "CarPlay" of voci
+              else
+                click menu item "CarPlay…" of voci
+              end if
             end tell
           end tell
           OSA
-          sleep 12
+          sleep 5
+          # Diagnosi: la finestra delle opzioni CarPlay (misure dello schermo)
+          screencapture -x "$RUNNER_TEMP/foto/_opzioni-carplay.png" || true
+          osascript -e 'tell application "System Events" to tell process "Simulator" to get {name, role description} of UI elements of front window' || true
+          osascript -e 'tell application "System Events" to tell process "Simulator" to get entire contents of front window' 2>&1 | tr ',' '\n' | head -80 || true
+          sleep 7
           screencapture -x "$RUNNER_TEMP/foto/_schermo-intero-1.png" || true
           xcrun simctl io "$UDID" screenshot --display=external "$RUNNER_TEMP/foto/_carplay-home.png" || true
           osascript -e 'tell application "System Events" to get {name, position, size} of windows of process "Simulator"' || true
