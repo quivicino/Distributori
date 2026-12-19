@@ -91,7 +91,13 @@ jobs:
             end repeat
           end tell' || true)
           echo "Finestra CarPlay: $FIN"
-          python3 ../.github/scripts/tocca_icona.py "$RUNNER_TEMP/foto/_carplay-home.png" "$ICONA" "$FIN" > "$RUNNER_TEMP/tocco.txt" || true
+          # la schermata CarPlay a volte è ancora nera: riprova finché trova l'icona (fino a 2 minuti)
+          for t in $(seq 1 12); do
+            xcrun simctl io "$UDID" screenshot --display=external "$RUNNER_TEMP/foto/_carplay-home.png" >/dev/null 2>&1 || true
+            if python3 ../.github/scripts/tocca_icona.py "$RUNNER_TEMP/foto/_carplay-home.png" "$ICONA" "$FIN" > "$RUNNER_TEMP/tocco.txt"; then break; fi
+            : > "$RUNNER_TEMP/tocco.txt"
+            sleep 10
+          done
           cat "$RUNNER_TEMP/tocco.txt"
           SIMCTL_CHILD_QUICAR_GIRO=1 xcrun simctl launch "$UDID" it.quivicino.distributori
           sleep 5
