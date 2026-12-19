@@ -99,11 +99,11 @@ class SezioneCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInterestTemplateD
 
         var pulsanti: [CPBarButton] = []
         if conPiuBasso {
-            pulsanti.append(CPBarButton(title: "€ Più basso") { [weak self] _ in
+            pulsanti.append(CPBarButton(title: "€ Min") { [weak self] _ in
                 Task { @MainActor in self?.scegli(piuVicino: false) }
             })
         }
-        pulsanti.append(CPBarButton(title: "Più vicino") { [weak self] _ in
+        pulsanti.append(CPBarButton(title: "Vicino") { [weak self] _ in
             Task { @MainActor in self?.scegli(piuVicino: true) }
         })
         let scelteBottone = CPBarButton(title: "Scelte") { [weak self] _ in

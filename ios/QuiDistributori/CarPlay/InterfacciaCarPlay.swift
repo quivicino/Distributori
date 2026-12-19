@@ -82,10 +82,10 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
 
         elenco = CPListTemplate(title: "Distributori", sections: [])
         let pulsanti = [
-            CPBarButton(title: "€ Più basso") { [weak self] _ in
+            CPBarButton(title: "€ Min") { [weak self] _ in
                 Task { @MainActor in self?.scegli(piuVicino: false) }
             },
-            CPBarButton(title: "Più vicino") { [weak self] _ in
+            CPBarButton(title: "Vicino") { [weak self] _ in
                 Task { @MainActor in self?.scegli(piuVicino: true) }
             }
         ]

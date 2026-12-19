@@ -54,6 +54,8 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/foto"
           xcrun simctl boot "$UDID" || true
+          # Opzioni in più per CarPlay (misure dello schermo): da verificare
+          defaults write com.apple.iphonesimulator CarPlayExtraOptions -bool YES
           open -a Simulator --args -CurrentDeviceUDID "$UDID"
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl install "$UDID" "$APP"
@@ -77,6 +79,10 @@ jobs:
           screencapture -x "$RUNNER_TEMP/foto/_schermo-intero-1.png" || true
           xcrun simctl io "$UDID" screenshot --display=external "$RUNNER_TEMP/foto/_carplay-home.png" || true
           osascript -e 'tell application "System Events" to get {name, position, size} of windows of process "Simulator"' || true
+          # Diagnosi: voci del menu External Displays e preferenze del simulatore
+          osascript -e 'tell application "System Events" to tell process "Simulator" to get name of menu items of menu 1 of menu item "External Displays" of menu 1 of menu bar item "I/O" of menu bar 1' || true
+          osascript -e 'tell application "System Events" to tell process "Simulator" to get name of menu items of menu 1 of menu bar item "I/O" of menu bar 1' || true
+          defaults read com.apple.iphonesimulator | grep -i -A3 carplay || true
 
       - name: Apri Qui Car su CarPlay e fai il giro
         run: |
