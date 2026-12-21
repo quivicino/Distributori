@@ -30,6 +30,8 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
     private var puntiMostrati: [Distributore] = []
 
     private var osservatore: UUID?
+    /// Ridisegna la mappa ogni 30 secondi con «Tu» (vedi SeguiPosizione)
+    private var segui: Task<Void, Never>?
     private var caricamento: Task<Void, Never>?
     private var attesaRegione: Task<Void, Never>?
 
@@ -119,11 +121,13 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
         controller.pushTemplate(radice, animated: true, completion: nil)
 
         osservatore = Posizione.condivisa.osserva { [weak self] in self?.posizioneCambiata() }
+        segui = SeguiPosizione.avvia { [weak self] in self?.ridisegnaMappa() }
         Posizione.condivisa.avvia()
         posizioneCambiata()
     }
 
     func ferma() {
+        segui?.cancel()
         if let osservatore { Posizione.condivisa.smetti(osservatore) }
         osservatore = nil
         caricamento?.cancel()
@@ -245,7 +249,7 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
         }
         puntiMostrati = [d]
         ignoraRegioneFinoA = Date().addingTimeInterval(2)
-        mappa.setPointsOfInterest([puntoDiInteresse(d, numero: numero(d), evidenziato: true)], selectedIndex: NSNotFound)
+        mappa.setPointsOfInterest(SeguiPosizione.conTu([puntoDiInteresse(d, numero: numero(d), evidenziato: true)]), selectedIndex: NSNotFound)
     }
 
     /// Mappa + menu: fino a `puntiSullaMappa` distributori con il numero dell'Elenco; quello scelto c'è sempre.
@@ -259,7 +263,7 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
         scelto = sceltoD?.impianto.id
         ignoraRegioneFinoA = Date().addingTimeInterval(2)
         let selezionato = sceltoD.flatMap { s in lista.firstIndex { $0.impianto.id == s.impianto.id } }
-        mappa.setPointsOfInterest(lista.map { puntoDiInteresse($0, numero: numero($0), evidenziato: $0.impianto.id == scelto) },
+        mappa.setPointsOfInterest(SeguiPosizione.conTu(lista.map { puntoDiInteresse($0, numero: numero($0), evidenziato: $0.impianto.id == scelto) }),
                                   selectedIndex: selezionato ?? NSNotFound)
     }
 
@@ -558,6 +562,11 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
         percorso = nil
         aggiornaElenco()
         avviso(testo)
+    }
+
+    /// Ogni 30 secondi: gli stessi punti più «Tu», così CarPlay riposiziona la mappa.
+    private func ridisegnaMappa() {
+        if conMappa { disegnaMappa() } else if let s = sceltoD { mettiSullaMappa(s) }
     }
 
     func prova(_ pagina: PaginaProva) {

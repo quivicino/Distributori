@@ -49,6 +49,13 @@ enum GiroSimulatore {
                     await attendi(4)
                     passo("\(base)-c-\(modo == .elenco ? "mappa" : "elenco")")
                     await attendi(6)
+                    if n == 1 {
+                        // prova di «Tu»: il server sposta la posizione di circa 200 m, poi la mappa si deve riposizionare
+                        passo("\(base)-c2-spostato")
+                        await attendi(36)
+                        passo("\(base)-c3-dopo-30-secondi")
+                        await attendi(6)
+                    }
                     sezione.prova(.scelte)
                     await attendi(4)
                     passo("\(base)-d-scelte")

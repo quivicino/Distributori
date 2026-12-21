@@ -53,6 +53,8 @@ class SezioneCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInterestTemplateD
     /// Il punto scelto (riga toccata, «Più vicino», «€ Più basso»), all'inizio il primo.
     private var scelta: PuntoVicino?
     private var osservatore: UUID?
+    /// Ridisegna la mappa ogni 30 secondi con «Tu» (vedi SeguiPosizione)
+    private var segui: Task<Void, Never>?
     private var caricamento: Task<Void, Never>?
     private var centroRicerca: CLLocation?
     private let ricerca = RicercaDestinazione()
@@ -134,6 +136,7 @@ class SezioneCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInterestTemplateD
 
         controller.pushTemplate(radice, animated: true, completion: nil)
         osservatore = Posizione.condivisa.osserva { [weak self] in self?.posizioneCambiata() }
+        segui = SeguiPosizione.avvia { [weak self] in self?.ridisegnaMappa() }
         posizioneCambiata()
     }
 
@@ -193,6 +196,7 @@ class SezioneCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInterestTemplateD
     }
 
     func ferma() {
+        segui?.cancel()
         if let osservatore { Posizione.condivisa.smetti(osservatore) }
         osservatore = nil
         caricamento?.cancel()
@@ -355,7 +359,7 @@ class SezioneCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInterestTemplateD
             disegnaMappa()
         } else {
             mostrati = [p]
-            mappa.setPointsOfInterest([puntoDiInteresse(p, numero: numero(p), evidenziato: true)], selectedIndex: NSNotFound)
+            mappa.setPointsOfInterest(SeguiPosizione.conTu([puntoDiInteresse(p, numero: numero(p), evidenziato: true)]), selectedIndex: NSNotFound)
         }
     }
 
@@ -368,7 +372,7 @@ class SezioneCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInterestTemplateD
         }
         mostrati = lista
         let selezionato = scelta.flatMap { s in lista.firstIndex { stesso($0, s) } }
-        mappa.setPointsOfInterest(lista.map { puntoDiInteresse($0, numero: numero($0), evidenziato: stesso($0, scelta)) },
+        mappa.setPointsOfInterest(SeguiPosizione.conTu(lista.map { puntoDiInteresse($0, numero: numero($0), evidenziato: stesso($0, scelta)) }),
                                   selectedIndex: selezionato ?? NSNotFound)
     }
 
@@ -447,6 +451,11 @@ class SezioneCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInterestTemplateD
     private func naviga(_ p: PuntoVicino) {
         guard let url = URL(string: "maps://?daddr=\(p.lat),\(p.lon)&dirflg=d") else { return }
         scena.open(url, options: nil, completionHandler: nil)
+    }
+
+    /// Ogni 30 secondi: gli stessi punti più «Tu», così CarPlay riposiziona la mappa.
+    private func ridisegnaMappa() {
+        if conMappa { disegnaMappa() } else if let s = scelta { mettiSullaMappa(s) }
     }
 
     func prova(_ pagina: PaginaProva) {
