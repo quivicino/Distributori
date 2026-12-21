@@ -12,6 +12,9 @@ enum SeguiPosizione {
     /// I punti della mappa con in fondo «Tu» (in fondo: gli indici degli altri punti non cambiano).
     static func conTu(_ punti: [CPPointOfInterest]) -> [CPPointOfInterest] {
         guard !punti.isEmpty, let qui = Posizione.condivisa.ultima else { return punti }
+        #if DEBUG
+        NSLog("QUICAR_TU \(qui.coordinate.latitude),\(qui.coordinate.longitude) punti=\(punti.count)")
+        #endif
         let luogo = MKMapItem(placemark: MKPlacemark(coordinate: qui.coordinate))
         luogo.name = "Tu"
         let tu = CPPointOfInterest(location: luogo, title: "Tu sei qui", subtitle: nil, summary: nil,
