@@ -6,7 +6,7 @@ name: CarPlay nel simulatore
 # Usa la versione Debug con il «giro» automatico (ios/QuiDistributori/CarPlay/GiroSimulatore.swift).
 on:
   pull_request:
-    paths: ["ios/**", ".github/workflows/carplay-simulatore.yml"]
+    paths: ["ios/**", ".github/workflows/carplay-simulatore.yml", ".github/scripts/**"]
   workflow_dispatch:
 
 concurrency:
@@ -41,7 +41,8 @@ jobs:
       - name: Genera il progetto
         run: |
           brew install xcodegen
-          xcodegen generate
+          # con il widget di prova (TestFlight usa ancora project.yml, senza widget)
+          xcodegen generate --spec project-prova-widget.yml
 
       - name: Compila per il simulatore (Debug, firma locale con i permessi CarPlay)
         run: |
@@ -125,6 +126,7 @@ jobs:
             end repeat
           end tell' || true)
           echo "Finestra CarPlay: $FIN"
+          echo "FIN=$FIN" >> "$GITHUB_ENV"
           # la schermata CarPlay a volte è ancora nera: riprova finché trova l'icona (fino a 2 minuti)
           for t in $(seq 1 12); do
             xcrun simctl io "$UDID" screenshot --display=external "$RUNNER_TEMP/foto/_carplay-home.png" >/dev/null 2>&1 || true
@@ -161,10 +163,33 @@ jobs:
           screencapture -x "$RUNNER_TEMP/foto/_schermo-intero-2.png" || true
           ls "$RUNNER_TEMP/foto"
 
+      - name: Widget di Qui Car nella pagina widget di CarPlay (prova)
+        run: |
+          foto() { sleep 3; xcrun simctl io "$UDID" screenshot --display=external "$RUNNER_TEMP/foto/w$1.png" >/dev/null 2>&1 || true; echo "foto w$1"; }
+          punto() { python3 ../.github/scripts/tocca.py "$1" "$2" "$FIN"; }
+          clic() { read X Y < <(punto "$1" "$2"); cliclick "c:$X,$Y" || true; }
+          trascina() { read X1 Y1 < <(punto "$1" "$3"); read X2 Y2 < <(punto "$2" "$3"); cliclick "dd:$X1,$Y1" "w:150" "m:$(( (X1+X2)/2 )),$Y1" "w:150" "m:$X2,$Y2" "w:150" "du:$X2,$Y2" || true; }
+          osascript -e 'tell application "Simulator" to activate' || true
+          sleep 1
+          # tasto in basso a sinistra del CarPlay: alterna Home e cruscotto
+          clic 0.056 0.906; foto 1-tasto-home
+          clic 0.056 0.906; foto 2-tasto-home-ancora
+          # la pagina dei widget sta a sinistra della Home: si scorre verso destra
+          trascina 0.30 0.92 0.5; foto 3-scorri-a-destra
+          trascina 0.30 0.92 0.5; foto 4-scorri-a-destra-ancora
+          # pressione lunga: modifica dei widget
+          read X Y < <(punto 0.55 0.5); cliclick "dd:$X,$Y" "w:2500" "du:$X,$Y" || true; foto 5-pressione-lunga
+          # sull'iPhone: Impostazioni (lì si scelgono i widget di CarPlay) e la Home
+          xcrun simctl launch "$UDID" com.apple.Preferences || true
+          sleep 4
+          xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/foto/w6-iphone-impostazioni.png" || true
+          xcrun simctl listapps "$UDID" 2>/dev/null | grep -i -A2 widget | head -20 || true
+
       - name: Registro dell'app
         if: always()
         run: |
-          xcrun simctl spawn "$UDID" log show --last 15m --predicate 'process == "QuiDistributori"' --style compact > /tmp/registro.txt || true
+          xcrun simctl spawn "$UDID" log show --last 20m --predicate 'process == "QuiDistributori" OR process == "QuiCarWidget" OR eventMessage CONTAINS "QUICAR"' --style compact > /tmp/registro.txt || true
+          grep -i "widget" /tmp/registro.txt | grep -i -E "quicar|error|fail" | head -30 || true
           grep "QUICAR" /tmp/registro.txt | head -50 || true
           tail -100 /tmp/registro.txt
 
