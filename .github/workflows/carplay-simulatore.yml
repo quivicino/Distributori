@@ -20,7 +20,7 @@ jobs:
       fail-fast: false
       matrix:
         # misure dello schermo CarPlay in pixel: piccolo (come il simulatore normale) e largo
-        schermo: ["800x480", "1920x720"]
+        schermo: ["800x480"]  # prova widget: solo lo schermo piccolo (i Mac di GitHub sono pochi in questi giorni)
     timeout-minutes: 40
     env:
       SCHERMO: ${{ matrix.schermo }}
@@ -179,9 +179,8 @@ jobs:
           trascina 0.30 0.92 0.5; foto 4-scorri-a-destra-ancora
           # pressione lunga: modifica dei widget
           read X Y < <(punto 0.55 0.5); cliclick "dd:$X,$Y" "w:2500" "du:$X,$Y" || true; foto 5-pressione-lunga
-          # sull'iPhone: Impostazioni › Generali › CarPlay › auto › Widget (con idb), poi di nuovo il CarPlay
-          brew tap facebook/fb >/dev/null 2>&1 && brew install idb-companion >/dev/null 2>&1 || echo "::warning::idb-companion non installato"
-          python3 -m pip install --quiet --break-system-packages fb-idb || python3 -m pip install --quiet fb-idb || true
+          # sull'iPhone: Impostazioni › General › CarPlay › auto › Widgets (lettura delle scritte + clic), poi di nuovo il CarPlay
+          brew install tesseract >/dev/null 2>&1 || echo "::warning::tesseract non installato"
           python3 ../.github/scripts/widget_iphone.py "$UDID" || echo "::warning::percorso widget sull'iPhone non riuscito"
           osascript -e 'tell application "Simulator" to activate' || true
           clic 0.056 0.906; foto 7-dopo-impostazioni

@@ -1,20 +1,30 @@
-"""Prova: sull'iPhone del simulatore apre Impostazioni › Generali › CarPlay e cerca la scelta dei widget.
-Usa idb (tocchi e albero di accessibilità). Fotografa ogni passo in $RUNNER_TEMP/foto/i<N>-<nome>.png
-e stampa le etichette che vede, per capire il percorso.
+"""Prova: sull'iPhone del simulatore apre Impostazioni › General › CarPlay e cerca la scelta dei widget.
+Legge le scritte della finestra dell'iPhone sullo schermo del Mac (screencapture + tesseract) e clicca
+con cliclick. Fotografa ogni passo in $RUNNER_TEMP/foto/i<N>-<nome>.png e stampa le scritte che vede.
 
 Uso: widget_iphone.py UDID"""
-import json, os, subprocess, sys, time
+import os, subprocess, sys, time
 
 udid = sys.argv[1]
 cartella = os.path.join(os.environ.get("RUNNER_TEMP", "/tmp"), "foto")
 passo = 0
 
 
-def idb(*args):
-    r = subprocess.run(["idb", *args, "--udid", udid], capture_output=True, text=True, timeout=60)
-    if r.returncode:
-        print("idb", args[:2], "errore:", r.stderr.strip()[:300])
-    return r.stdout
+def sh(*a):
+    return subprocess.run(a, capture_output=True, text=True).stdout.strip()
+
+
+def finestra():
+    s = sh("osascript", "-e", '''tell application "System Events" to tell process "Simulator"
+      repeat with w in windows
+        if name of w does not contain "CarPlay" and (item 2 of (size of w as list)) > 500 then
+          set p to position of w
+          set s to size of w
+          return ((item 1 of p) as text) & "," & ((item 2 of p) as text) & "," & ((item 1 of s) as text) & "," & ((item 2 of s) as text)
+        end if
+      end repeat
+    end tell''')
+    return [int(float(v)) for v in s.split(",")] if s.count(",") == 3 else None
 
 
 def foto(nome):
@@ -25,72 +35,85 @@ def foto(nome):
     print("foto", f"i{passo}-{nome}")
 
 
-def elementi():
-    try:
-        return json.loads(idb("ui", "describe-all", "--json") or "[]")
-    except json.JSONDecodeError:
-        return []
+def parole():
+    """Scritte nella finestra dell'iPhone, con il centro in coordinate dello schermo del Mac."""
+    x, y, w, h = FIN
+    subprocess.run(["screencapture", "-x", "-R", f"{x},{y},{w},{h}", "/tmp/iphone.png"])
+    tsv = sh("tesseract", "/tmp/iphone.png", "stdout", "--psm", "11", "tsv")
+    from PIL import Image
+    scala = Image.open("/tmp/iphone.png").size[0] / w
+    out = []
+    for riga in tsv.splitlines()[1:]:
+        c = riga.split("\t")
+        if len(c) == 12 and c[11].strip() and float(c[10]) > 40:
+            l, t, ww, hh = (int(v) for v in c[6:10])
+            out.append((c[11].strip(), x + (l + ww / 2) / scala, y + (t + hh / 2) / scala))
+    return out
 
 
-def etichette():
-    return [e.get("AXLabel") or e.get("title") for e in elementi() if e.get("AXLabel") or e.get("title")]
-
-
-def tocca(*nomi, contiene=False):
-    for e in elementi():
-        t = (e.get("AXLabel") or e.get("title") or "").strip()
-        if e.get("frame", {}).get("y", 0) < 60:   # barra di stato (es. «◀ Qui Car»)
-            continue
-        if any((n.lower() in t.lower()) if contiene else (t.lower() == n.lower()) for n in nomi):
-            f = e["frame"]
-            x, y = f["x"] + f["width"] / 2, f["y"] + f["height"] / 2
-            idb("ui", "tap", str(int(x)), str(int(y)))
-            print("tocco", repr(t), int(x), int(y))
+def tocca(*nomi):
+    for testo, sx, sy in parole():
+        if any(testo.lower() == n.lower() for n in nomi):
+            subprocess.run(["cliclick", f"c:{sx:.0f},{sy:.0f}"])
+            print("tocco", repr(testo), int(sx), int(sy))
+            time.sleep(2)
             return True
     print("non trovato:", nomi)
     return False
 
 
+def elenco(titolo):
+    print(titolo, " ".join(p[0] for p in parole()))
+
+
 def scorri_su():
-    idb("ui", "swipe", "200", "700", "200", "250", "--duration", "0.4")
+    x, y, w, h = FIN
+    cx = x + w // 2
+    subprocess.run(["cliclick", f"dd:{cx},{y + int(h * 0.75)}", "w:100", f"m:{cx},{y + int(h * 0.5)}", "w:100",
+                    f"m:{cx},{y + int(h * 0.3)}", "w:100", f"du:{cx},{y + int(h * 0.3)}"])
+    time.sleep(1)
 
 
 subprocess.run(["xcrun", "simctl", "terminate", udid, "com.apple.Preferences"], capture_output=True)
 subprocess.run(["xcrun", "simctl", "launch", udid, "com.apple.Preferences"], capture_output=True)
 time.sleep(4)
-print("Impostazioni:", etichette())
-tocca("General", "Generali")
-foto("generali")
-print("Generali:", etichette())
+sh("osascript", "-e", 'tell application "Simulator" to activate')
+FIN = finestra()
+print("Finestra iPhone:", FIN)
+if not FIN:
+    sys.exit("finestra dell'iPhone non trovata")
+elenco("Impostazioni:")
+tocca("General")
+foto("general")
+elenco("General:")
 if not tocca("CarPlay"):
     scorri_su()
     tocca("CarPlay")
 foto("carplay")
-print("CarPlay:", etichette())
-# la macchina (nel simulatore ha un nome suo): la prima riga che non è un titolo noto
-noti = {"general", "generali", "carplay", "back", "my cars", "le mie auto", "other cars", "altre auto"}
-for e in elementi():
-    t = (e.get("AXLabel") or "").strip()
-    if t and t.lower() not in noti and e.get("type") in ("Cell", "Button", "StaticText") and e["frame"]["y"] > 150:
-        print("provo la riga", repr(t))
-        tocca(t)
+elenco("CarPlay:")
+# la macchina del simulatore: la riga sotto «MY CARS» / «OTHER CARS», se c'è
+ps = parole()
+for i, (t, _, _) in enumerate(ps):
+    if t.upper() in ("CARS", "AUTO") and i + 1 < len(ps):
+        print("provo la riga", ps[i + 1][0])
+        subprocess.run(["cliclick", f"c:{ps[i + 1][1]:.0f},{ps[i + 1][2]:.0f}"])
+        time.sleep(2)
         break
 foto("auto")
-print("Auto:", etichette())
-for _ in range(2):
-    if tocca("Widgets", "Widget", contiene=True):
+elenco("Auto:")
+for _ in range(3):
+    if tocca("Widgets", "Widget"):
         break
     scorri_su()
 foto("widget")
-print("Widget:", etichette())
-# se c'è Qui Car (o il nostro widget) in elenco, prova ad aggiungerlo
-if not tocca("Distributore più economico", "Qui Car", contiene=True):
-    tocca("Add Widget", "Aggiungi widget", "Edit", "Modifica", contiene=True)
+elenco("Widget:")
+if not tocca("Qui", "Distributore"):
+    tocca("Add", "Edit", "+")
     foto("aggiungi")
-    print("Aggiungi:", etichette())
-    tocca("Qui Car", "Distributore più economico", contiene=True)
+    elenco("Aggiungi:")
+    tocca("Qui", "Distributore")
 foto("qui-car")
-print("Qui Car:", etichette())
-tocca("Add Widget", "Aggiungi widget", "Done", "Fine", contiene=True)
+elenco("Qui Car:")
+tocca("Add", "Done")
 foto("fine")
-print("Fine:", etichette())
+elenco("Fine:")
