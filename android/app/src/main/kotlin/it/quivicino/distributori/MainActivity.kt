@@ -139,6 +139,8 @@ class MainActivity : Activity() {
                 "(licenza <a href=\"https://www.dati.gov.it/iodl/2.0/\">IODL 2.0</a>)<br>" +
                 "• Colonnine di ricarica: <a href=\"https://www.piattaformaunicanazionale.it\">Piattaforma Unica Nazionale (PUN)</a><br>" +
                 "• Mappe e parcheggi: <a href=\"https://www.openstreetmap.org/copyright\">© OpenStreetMap contributors</a><br><br>" +
+                "I siti del MIMIT e della PUN sono le fonti ufficiali. Possono limitare gli accessi automatici o da fuori Italia, " +
+                "e il sito della PUN richiede JavaScript. Se una pagina non si apre, riprova da un normale browser in Italia.<br><br>" +
                 "Fa sempre fede il prezzo esposto alla pompa.",
             Html.FROM_HTML_MODE_LEGACY
         )
