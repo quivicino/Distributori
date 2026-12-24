@@ -150,9 +150,6 @@ jobs:
           for i in $(seq 1 600); do
             PASSO=$(cat "$DATI/Documents/giro.txt" 2>/dev/null || true)
             if [ -n "$PASSO" ] && [ "$PASSO" != "$ULTIMO" ]; then
-              case "$PASSO" in
-                *spostato*) xcrun simctl location "$UDID" set 45.1910,9.1660 || true; sleep 4 ;;
-              esac
               sleep 1
               xcrun simctl io "$UDID" screenshot --display=external "$RUNNER_TEMP/foto/$PASSO.png" || true
               echo "foto: $PASSO"
