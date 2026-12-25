@@ -1,0 +1,34 @@
+# PROVA del widget (solo simulatore CarPlay): il progetto normale più l'estensione widget.
+# TestFlight usa ancora project.yml, senza widget, finché paolo non decide.
+# Uso: xcodegen generate --spec project-prova-widget.yml
+include:
+  - project.yml
+targets:
+  QuiDistributori:
+    dependencies:
+      - target: QuiCarWidget
+  QuiCarWidget:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: QuiCarWidget
+        excludes:
+          - Info.plist
+      - path: QuiDistributori/Core/Archivio.swift
+      - path: QuiDistributori/Core/Logica.swift
+      - path: QuiDistributori/Core/Modelli.swift
+      - path: QuiDistributori/Core/Preferenze.swift
+    dependencies:
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: it.quivicino.distributori.widget
+        PRODUCT_NAME: QuiCarWidget
+        INFOPLIST_FILE: QuiCarWidget/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: ""
+        TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: YES
