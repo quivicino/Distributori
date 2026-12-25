@@ -11,7 +11,11 @@ passo = 0
 
 
 def sh(*a):
-    return subprocess.run(a, capture_output=True, text=True).stdout.strip()
+    try:
+        return subprocess.run(a, capture_output=True, text=True).stdout.strip()
+    except FileNotFoundError:
+        print("programma mancante:", a[0])
+        return ""
 
 
 def finestra():

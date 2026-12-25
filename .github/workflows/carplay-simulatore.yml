@@ -180,7 +180,9 @@ jobs:
           # pressione lunga: modifica dei widget
           read X Y < <(punto 0.55 0.5); cliclick "dd:$X,$Y" "w:2500" "du:$X,$Y" || true; foto 5-pressione-lunga
           # sull'iPhone: Impostazioni › General › CarPlay › auto › Widgets (lettura delle scritte + clic), poi di nuovo il CarPlay
-          brew install tesseract >/dev/null 2>&1 || echo "::warning::tesseract non installato"
+          brew install tesseract 2>&1 | tail -2 || echo "::warning::tesseract non installato"
+          python3 -m pip install --quiet --break-system-packages pillow || python3 -m pip install --quiet pillow || true
+          which tesseract && tesseract --version | head -1 || echo "::warning::tesseract assente"
           python3 ../.github/scripts/widget_iphone.py "$UDID" || echo "::warning::percorso widget sull'iPhone non riuscito"
           osascript -e 'tell application "Simulator" to activate' || true
           clic 0.056 0.906; foto 7-dopo-impostazioni
