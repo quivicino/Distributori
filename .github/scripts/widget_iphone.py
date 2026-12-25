@@ -12,7 +12,7 @@ passo = 0
 
 def sh(*a):
     try:
-        return subprocess.run(a, capture_output=True, text=True).stdout.strip()
+        return subprocess.run(a, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, errors="replace").stdout.strip()
     except FileNotFoundError:
         print("programma mancante:", a[0])
         return ""
