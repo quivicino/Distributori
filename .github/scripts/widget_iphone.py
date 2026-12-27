@@ -82,6 +82,13 @@ subprocess.run(["xcrun", "simctl", "terminate", udid, "com.apple.Preferences"], 
 subprocess.run(["xcrun", "simctl", "launch", udid, "com.apple.Preferences"], capture_output=True)
 time.sleep(4)
 sh("osascript", "-e", 'tell application "Simulator" to activate')
+# sposta la finestra dell'iPhone tutta a sinistra, così la finestra CarPlay non la copre
+sh("osascript", "-e", '''tell application "System Events" to tell process "Simulator"
+  repeat with w in windows
+    if name of w does not contain "CarPlay" and (item 2 of (size of w as list)) > 500 then set position of w to {0, 30}
+  end repeat
+end tell''')
+time.sleep(1)
 FIN = finestra()
 print("Finestra iPhone:", FIN)
 if not FIN:

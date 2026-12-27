@@ -49,7 +49,11 @@ jobs:
           UDID=$(xcrun simctl list devices available -j | python3 -c '
           import json, sys
           dev = json.load(sys.stdin)["devices"]
-          print(next(d["udid"] for k, v in dev.items() if "iOS" in k for d in v if d["name"].startswith("iPhone")))')
+          # il più recente iOS disponibile (i widget su CarPlay ci sono solo da iOS 26)
+          def versione(k): return [int(x) for x in k.split("iOS-")[-1].split("-") if x.isdigit()]
+          chiavi = sorted((k for k in dev if "iOS" in k and any(d["name"].startswith("iPhone") for d in dev[k])), key=versione)
+          print(chiavi[-1], file=sys.stderr)
+          print(next(d["udid"] for d in dev[chiavi[-1]] if d["name"].startswith("iPhone")))')
           echo "UDID=$UDID" >> "$GITHUB_ENV"
           xcodebuild build -project QuiDistributori.xcodeproj -scheme QuiDistributori -configuration Debug \
             -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/dd" \
