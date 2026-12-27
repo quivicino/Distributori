@@ -55,6 +55,8 @@ jobs:
           print(chiavi[-1], file=sys.stderr)
           print(next(d["udid"] for d in dev[chiavi[-1]] if d["name"].startswith("iPhone")))')
           echo "UDID=$UDID" >> "$GITHUB_ENV"
+          # prova attività in tempo reale: il permesso solo nella copia del simulatore, non nel file dell'app
+          plutil -insert NSSupportsLiveActivities -bool YES QuiDistributori/Info.plist || true
           xcodebuild build -project QuiDistributori.xcodeproj -scheme QuiDistributori -configuration Debug \
             -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/dd" \
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= | tail -5
@@ -198,7 +200,7 @@ jobs:
         run: |
           xcrun simctl spawn "$UDID" log show --last 20m --predicate 'process == "QuiDistributori" OR process == "QuiCarWidget" OR eventMessage CONTAINS "QUICAR"' --style compact > /tmp/registro.txt || true
           grep -i "widget" /tmp/registro.txt | grep -i -E "quicar|error|fail" | head -30 || true
-          grep "QUICAR" /tmp/registro.txt | head -50 || true
+          grep "QUICAR" /tmp/registro.txt | head -60 || true
           tail -100 /tmp/registro.txt
 
       # Le foto anche nel registro, in testo (JPEG in base64 fra righe FOTO-INIZIO/FOTO-FINE),

@@ -406,6 +406,10 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
         let dettagli = CPInformationTemplate(title: Logica.titolo(imp), layout: .leading,
                                              items: Array(righe.prefix(10)), actions: [naviga, sullaMappa])
         sopraRadice(dettagli)
+        #if QUICAR_PROVA_WIDGET
+        AttivitaInCorso.avvia(nome: Logica.titolo(imp), prezzo: Logica.formattaPrezzo(d.prezzo),
+                              carburante: Preferenze.attuali.descrizione, distanza: Logica.formattaDistanza(d.distanza))
+        #endif
     }
 
     /// Apre Mappe di Apple sul cruscotto con il percorso verso il distributore

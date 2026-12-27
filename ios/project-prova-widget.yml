@@ -7,14 +7,21 @@ targets:
   QuiDistributori:
     dependencies:
       - target: QuiCarWidget
+    sources:
+      - path: QuiCarWidget/Condiviso
+      - path: QuiCarWidget/App
+    settings:
+      base:
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) QUICAR_PROVA_WIDGET"
   QuiCarWidget:
     type: app-extension
     platform: iOS
-    deploymentTarget: "17.0"
+    deploymentTarget: "18.0"
     sources:
       - path: QuiCarWidget
         excludes:
           - Info.plist
+          - "App/**"
       - path: QuiDistributori/Core/Archivio.swift
       - path: QuiDistributori/Core/Logica.swift
       - path: QuiDistributori/Core/Modelli.swift

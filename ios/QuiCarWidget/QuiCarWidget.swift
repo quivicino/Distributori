@@ -134,7 +134,51 @@ struct WidgetDistributore: Widget {
     }
 }
 
+// MARK: Attività in tempo reale (prova)
+
+/// Riquadro dell'attività: su CarPlay (iOS 26) e nello Smart Stack usa la famiglia «small».
+struct VistaAttivita: View {
+    let nome: String, prezzo: String, distanza: String, carburante: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "fuelpump.fill").foregroundStyle(.green)
+            VStack(alignment: .leading, spacing: 0) {
+                Text("\(nome) · \(prezzo) €").font(.headline).lineLimit(1).minimumScaleFactor(0.7)
+                Text("\(distanza) · \(carburante)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(10)
+    }
+}
+
+struct WidgetAttivita: Widget {
+    var body: some WidgetConfiguration {
+        ActivityConfiguration(for: AttivitaDistributore.self) { ctx in
+            VistaAttivita(nome: ctx.attributes.nome, prezzo: ctx.attributes.prezzo,
+                          distanza: ctx.state.distanza, carburante: ctx.attributes.carburante)
+        } dynamicIsland: { ctx in
+            DynamicIsland {
+                DynamicIslandExpandedRegion(.leading) { Image(systemName: "fuelpump.fill").foregroundStyle(.green) }
+                DynamicIslandExpandedRegion(.center) { Text("\(ctx.attributes.nome) · \(ctx.attributes.prezzo) €").font(.headline) }
+                DynamicIslandExpandedRegion(.trailing) { Text(ctx.state.distanza) }
+            } compactLeading: {
+                Image(systemName: "fuelpump.fill").foregroundStyle(.green)
+            } compactTrailing: {
+                Text(ctx.attributes.prezzo)
+            } minimal: {
+                Image(systemName: "fuelpump.fill").foregroundStyle(.green)
+            }
+        }
+        .supplementalActivityFamilies([.small, .medium])
+    }
+}
+
 @main
 struct QuiCarWidgetBundle: WidgetBundle {
-    var body: some Widget { WidgetDistributore() }
+    var body: some Widget {
+        WidgetDistributore()
+        WidgetAttivita()
+    }
 }
