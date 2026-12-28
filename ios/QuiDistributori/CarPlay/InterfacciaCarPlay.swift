@@ -411,11 +411,10 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
         sopraRadice(dettagli)
     }
 
-    /// Apre Mappe di Apple sul cruscotto con il percorso verso il distributore
-    /// (se Mappe sta già guidando, propone di aggiungerlo come tappa).
+    /// Apre il navigatore sul cruscotto verso il distributore: Google Maps se c'è, altrimenti Mappe di Apple
+    /// (che, se sta già guidando, propone di aggiungerlo come tappa).
     private func naviga(verso d: Distributore) {
-        guard let url = URL(string: "maps://?daddr=\(d.impianto.lat),\(d.impianto.lon)&dirflg=d") else { return }
-        scena.open(url, options: nil, completionHandler: nil)
+        NavigatoreCarPlay.apri(latitudine: d.impianto.lat, longitudine: d.impianto.lon, scena: scena)
     }
 
     // MARK: Pagina Elenco (la prima) e pagine sopra
