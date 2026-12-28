@@ -442,11 +442,9 @@ class SezioneCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInterestTemplateD
         sopraRadice(CPInformationTemplate(title: p.titolo, layout: .leading, items: Array(righe), actions: [naviga, sullaMappa]))
     }
 
-    /// Apre Mappe di Apple sul cruscotto con il percorso verso il punto
-    /// (se Mappe sta già guidando, propone di aggiungerlo come tappa).
+    /// Apre il navigatore sul cruscotto verso il punto: Google Maps se c'è, altrimenti Mappe di Apple.
     private func naviga(_ p: PuntoVicino) {
-        guard let url = URL(string: "maps://?daddr=\(p.lat),\(p.lon)&dirflg=d") else { return }
-        scena.open(url, options: nil, completionHandler: nil)
+        NavigatoreCarPlay.apri(latitudine: p.lat, longitudine: p.lon, scena: scena)
     }
 
     func prova(_ pagina: PaginaProva) {
