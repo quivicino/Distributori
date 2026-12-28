@@ -357,18 +357,21 @@ final class InterfacciaCarPlay: NSObject, SezioneCarPlayAttiva, CPPointOfInteres
         let distanza = "\(Logica.formattaDistanza(d.distanza)) · circa \(Logica.minutiInAuto(d.distanza)) min"
         let prezzo = "\(testoPrezzo(d)) · \(Preferenze.attuali.descrizione)"
         let quando = [testoFascia(d), "prezzo \(Logica.quando(d.dataPrezzo))"].compactMap { $0 }.joined(separator: " · ")
-        // Riga del riquadro corta, una sola riga: il numero del segnaposto, il prezzo e la distanza
+        // Riga del riquadro corta, una sola riga: marchio, prezzo e distanza (come il segnaposto)
         let punto = CPPointOfInterest(
             location: luogo,
-            title: "\(numero) · \(Logica.formattaPrezzo(d.prezzo)) € · \(Logica.formattaDistanza(d.distanza))",
+            title: "\(Disegni.marchio(imp.bandiera).sigla) · \(Logica.formattaPrezzo(d.prezzo)) € · \(Logica.formattaDistanza(d.distanza))",
             subtitle: nil,
             summary: nil,
             detailTitle: titolo,
             detailSubtitle: "\(prezzo) · \(distanza)",
             detailSummary: "\(Logica.indirizzo(imp)) · \(quando)",
-            pinImage: Disegni.numero(numero, colore: Disegni.colore(d.fascia), selezionato: evidenziato)
+            pinImage: Disegni.spilloMarchio(prezzo: Logica.formattaPrezzo(d.prezzo), fascia: d.fascia,
+                                            bandiera: imp.bandiera, selezionato: evidenziato)
         )
-        punto.selectedPinImage = Disegni.numero(numero, colore: Disegni.colore(d.fascia), selezionato: true)
+        // Marchio e prezzo sul segnaposto (paolo, 27/12) al posto del numero
+        punto.selectedPinImage = Disegni.spilloMarchio(prezzo: Logica.formattaPrezzo(d.prezzo), fascia: d.fascia,
+                                                       bandiera: imp.bandiera, selezionato: true)
         punto.primaryButton = CPTextButton(title: "Naviga", textStyle: .confirm) { [weak self] _ in
             Task { @MainActor in self?.naviga(verso: d) }
         }

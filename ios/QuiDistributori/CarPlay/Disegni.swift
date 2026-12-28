@@ -77,6 +77,63 @@ enum Disegni {
         }
     }
 
+    /// Marchio sul segnaposto: sigla e colori della compagnia (testo, non il logo vero: i loghi sono marchi registrati).
+    static func marchio(_ bandiera: String) -> (sigla: String, sfondo: UIColor, testo: UIColor) {
+        func c(_ r: Int, _ g: Int, _ b: Int) -> UIColor { UIColor(red: CGFloat(r) / 255, green: CGFloat(g) / 255, blue: CGFloat(b) / 255, alpha: 1) }
+        switch Logica.gruppoMarchio(bandiera) {
+        case "eni": return ("eni", c(0xFF, 0xD1, 0x00), .black)
+        case "ip": return ("IP", c(0x00, 0x4A, 0x99), c(0xFF, 0xD1, 0x00))
+        case "q8": return ("Q8", c(0x00, 0x3E, 0x7E), c(0xF6, 0xA2, 0x1B))
+        case "esso": return ("Esso", .white, c(0xE3, 0x18, 0x37))
+        case "tamoil": return ("Tamoil", c(0xF2, 0x65, 0x22), .white)
+        case "bianche": return ("Bianca", c(0x55, 0x55, 0x55), .white)
+        default:
+            let nome = bandiera.trimmingCharacters(in: .whitespaces)
+            return (nome.isEmpty ? "Altro" : String(nome.prefix(6)), c(0x55, 0x55, 0x55), .white)
+        }
+    }
+
+    /// Segnaposto della mappa Distributori: in alto il marchio, sotto il prezzo nel colore della fascia.
+    /// Tutto nei 40 × 40 punti che Apple concede.
+    static func spilloMarchio(prezzo: String, fascia: Fascia, bandiera: String, selezionato: Bool = false) -> UIImage {
+        let lato = latoSpillo
+        let m = marchio(bandiera)
+        return UIGraphicsImageRenderer(size: CGSize(width: lato, height: lato)).image { _ in
+            let stile = NSMutableParagraphStyle()
+            stile.alignment = .center
+            func scrivi(_ testo: String, in r: CGRect, dimensione: CGFloat, colore: UIColor, cifre: Bool) {
+                var font = cifre ? UIFont.monospacedDigitSystemFont(ofSize: dimensione, weight: .heavy)
+                                 : UIFont.systemFont(ofSize: dimensione, weight: .heavy)
+                var attributi: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: colore, .paragraphStyle: stile]
+                // rimpicciolisce le sigle lunghe finché stanno nella larghezza
+                while (testo as NSString).size(withAttributes: attributi).width > r.width - 2 && font.pointSize > 7 {
+                    font = font.withSize(font.pointSize - 0.5)
+                    attributi[.font] = font
+                }
+                let h = (testo as NSString).size(withAttributes: attributi).height
+                (testo as NSString).draw(in: CGRect(x: r.minX, y: r.midY - h / 2, width: r.width, height: h), withAttributes: attributi)
+            }
+            let bordo = selezionato ? UIColor.systemBlue : UIColor.white
+            // marchio
+            let alto = CGRect(x: 2, y: 1, width: lato - 4, height: 15)
+            let pAlto = UIBezierPath(roundedRect: alto, cornerRadius: 4)
+            m.sfondo.setFill(); pAlto.fill()
+            bordo.setStroke(); pAlto.lineWidth = selezionato ? 2 : 1; pAlto.stroke()
+            scrivi(m.sigla, in: alto, dimensione: 10, colore: m.testo, cifre: false)
+            // prezzo
+            let basso = CGRect(x: 1, y: 17, width: lato - 2, height: 19)
+            let pBasso = UIBezierPath(roundedRect: basso, cornerRadius: 5)
+            colore(fascia).setFill(); pBasso.fill()
+            bordo.setStroke(); pBasso.lineWidth = selezionato ? 2.5 : 1.5; pBasso.stroke()
+            scrivi(prezzo, in: basso, dimensione: 12, colore: .white, cifre: true)
+            // punta verso la posizione
+            let punta = UIBezierPath()
+            punta.move(to: CGPoint(x: lato / 2 - 4, y: 36)); punta.addLine(to: CGPoint(x: lato / 2 + 4, y: 36))
+            punta.addLine(to: CGPoint(x: lato / 2, y: 40)); punta.close()
+            colore(fascia).setFill(); punta.fill()
+        }
+    }
+
     /// Riquadro colorato con il prezzo, come le icone dell'elenco della web app.
     static func etichetta(_ testo: String, fascia: Fascia) -> UIImage {
         etichetta(testo, colore: colore(fascia))
